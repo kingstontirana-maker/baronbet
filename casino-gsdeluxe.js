@@ -415,7 +415,7 @@ function bodyShape(raw,contentType){
  return {content_type:String(contentType||'').slice(0,80),length:text.length,starts:text.trim().slice(0,1).replace(/[^\[{<\w%-]/,'?'),fields:names.join(',')};
 }
 
-function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustProxy=false,frameHost='',frameAncestors='https:',envelopeKeys={},key='casino',label='Casino'}){
+function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustProxy=false,frameHost='',frameAncestors='https:',envelopeKeys={},key='casino',label='Casino',missing=[]}){
  const base='/api/'+key,center='/api/center/'+key;
  const player=(req,res,next)=>auth(req,res,()=>req.user.role==='user'?next():jsonError(res,403,label+' është vetëm për lojtarët.'));
  const fail=(res,e)=>{if(!e.status)console.error(label+':',e.message);jsonError(res,e.status||502,e.status?e.message:label+' është përkohësisht e padisponueshme.');};
@@ -445,7 +445,7 @@ function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustPro
   else{res.setHeader('Content-Security-Policy','sandbox allow-scripts allow-forms allow-popups allow-pointer-lock allow-orientation-lock');res.setHeader('X-Frame-Options','SAMEORIGIN');}
   res.type('html').send(f.html);
  });
- app.get(center+'/sessions',centerAuth,(req,res)=>res.json({enabled:configured&&enabled,...casino.report({from:req.query.from,to:req.query.to})}));
+ app.get(center+'/sessions',centerAuth,(req,res)=>res.json({enabled:configured&&enabled,missing,...casino.report({from:req.query.from,to:req.query.to})}));
  app.get(center+'/sessions/:id/provider',centerAuth,guard(async(req,res)=>res.json(await casino.inspect(Number(req.params.id)))));
  app.post(center+'/sessions/:id/retry',centerAuth,guard(async(req,res)=>res.json({session:await casino.retry(Number(req.params.id))})));
  app.post(center+'/sessions/:id/resolve',centerAuth,guard(async(req,res)=>res.json({session:await casino.resolve(Number(req.params.id),Number(req.body?.amount),req.user.id)})));

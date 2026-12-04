@@ -881,11 +881,14 @@ async function start(){
   if(casinoConfigured){let sweeping=false;setInterval(()=>{if(sweeping)return;sweeping=true;casino.tick().finally(()=>{sweeping=false;});},30000).unref();}
   // Poker (klorpoker.com, same API family) in transfer mode: the player's balance goes to the
   // table inside a ledgered session and is swept back on exit, on its own tables and routes.
-  const pokerConfigured=['POKER_TOKEN_NAME','POKER_TOKEN_VALUE','POKER_API_HASH_KEY','POKER_CLUB_ID'].every(k=>env[k]);
+  // Names only, never values: what keeps poker off, for the log and the Center page.
+  const pokerMissing=['POKER_TOKEN_NAME','POKER_TOKEN_VALUE','POKER_API_HASH_KEY','POKER_CLUB_ID'].filter(k=>!String(env[k]??'').trim());
+  const pokerConfigured=!pokerMissing.length;
+  console.log(pokerConfigured?'Poker: configured':'Poker: not active, missing '+pokerMissing.join(', '));
   const poker=gsd.createCasino({run,get,all,tx,now,alert:reportAnomaly,
-    client:gsd.createClient({url:env.POKER_API_URL||'https://klorpoker.com/api.php',tokenName:env.POKER_TOKEN_NAME,tokenValue:env.POKER_TOKEN_VALUE,hashKey:env.POKER_API_HASH_KEY,monitor:(d,m,a)=>apiMonitor.begin(d,m,a)}),
+    client:gsd.createClient({url:env.POKER_API_URL||'https://klorpoker.com/api.php',tokenName:String(env.POKER_TOKEN_NAME||'').trim(),tokenValue:String(env.POKER_TOKEN_VALUE||'').trim(),hashKey:String(env.POKER_API_HASH_KEY||'').trim(),monitor:(d,m,a)=>apiMonitor.begin(d,m,a)}),
     config:{key:'poker',label:'Poker',mode:'transfer',clubId:env.POKER_CLUB_ID,loginPrefix:env.POKER_LOGIN_PREFIX||env.GSD_LOGIN_PREFIX,balanceDenomination:env.POKER_BALANCE_DENOMINATION,gameDenomination:env.POKER_GAME_DENOMINATION,currency:'EUR',isActive:id=>access.active(id),persist:saveDb}});
-  gsd.mount(app,{casino:poker,auth,centerAuth,jsonError,configured:pokerConfigured,enabled:env.POKER_ENABLED!=='false',key:'poker',label:'Poker'});
+  gsd.mount(app,{casino:poker,auth,centerAuth,jsonError,configured:pokerConfigured,enabled:env.POKER_ENABLED!=='false',key:'poker',label:'Poker',missing:pokerMissing});
   if(pokerConfigured){let sweeping=false;setInterval(()=>{if(sweeping)return;sweeping=true;poker.tick().finally(()=>{sweeping=false;});},30000).unref();}
   app.get('/api/health',(req,res)=>res.json({ok:true,database:'sqlite/sql.js',apiVersion:'ticket-details-json-v1',storageVersion:'filesystem-lease-v2',settlementVersion:SETTLEMENT_VERSION,startedAt:STARTED_AT,time:now()}));
   for(const [route,upstream] of [['featured','prematchgamesmainleague'],['main-matches','toptenprematchgames'],['home-live','toptenlivegames'],['sports','sports'],['countries/:id','countries'],['leagues/:id','leagues'],['league-games/:id','gamesByLeague']])app.get('/api/sports-catalog/'+route,async(req,res)=>{

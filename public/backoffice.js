@@ -1005,7 +1005,7 @@ const casinoStatus={opening:['Duke hapur','pending'],active:['Në lojë','accept
 async function casinoPage(ctx,key='casino'){
  const poker=key==='poker',label=poker?'Poker':'Casino',provider=poker?'klorpoker':'GSDeluxe',base='/api/center/'+key;
  const d=await ctx.get(base+'/sessions'+dateRange());if(!ctx.valid())return;const s=d.summary;
- const disabled=d.enabled?'':`<div class="notice error">${label} nuk është aktive: mungojnë kredencialet ${poker?'POKER_TOKEN_NAME, POKER_TOKEN_VALUE, POKER_API_HASH_KEY, POKER_CLUB_ID ose POKER_ENABLED=false':'GSDeluxe ose GSD_ENABLED=false'}.</div>`;
+ const disabled=d.enabled?'':`<div class="notice error">${label} nuk është aktive: ${poker?(d.missing?.length?'serveri nuk gjen '+esc(d.missing.join(', '))+'. Kontrollo emrat te Coolify (Runtime: Available in the container) dhe bëj Restart.':'POKER_ENABLED=false.'):'mungojnë kredencialet GSDeluxe ose GSD_ENABLED=false.'}</div>`;
  if(d.mode==='seamless'){
   const kind={BET:['Bast','pending'],WIN:['Fitim','active'],REFUND:['Rimbursim','cancelled']};
   ctx.commit(`${periodBar()}${disabled}<div class="metrics">${metric('Baste',money(s.bets),number(s.transactions)+' transaksione','wallet')}${metric('Fitime',money(s.wins),number(s.players)+' lojtarë','wallet')}${metric('Rimbursime',money(s.refunds),'Raunde të anuluara','audit')}${metric('GGR casino',money(s.ggr),'Baste − fitime − rimbursime','chart',true)}</div>`+
