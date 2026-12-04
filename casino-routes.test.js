@@ -148,3 +148,15 @@ test('poker (klorpoker) runs the transfer flow on its own routes, tables and led
  const wallet=JSON.stringify(await api('/api/wallet',token));
  assert.ok(wallet.includes('poker_out')&&wallet.includes('poker_in'));
 });
+
+test('poker frames open on the game host without a sandbox, like klorpoker requires',async t=>{
+ const {api,token}=await boot(t,(port,providerUrl)=>({GSD_FRAME_ORIGIN:'http://localhost:'+port,POKER_API_URL:providerUrl,POKER_TOKEN_NAME:'test-token',POKER_TOKEN_VALUE:'token-value',POKER_API_HASH_KEY:'hash-key',POKER_CLUB_ID:'12'}));
+ const launch=await api('/api/poker/launch',token,'POST',{gameId:17,width:1000,height:600});
+ assert.equal(launch.external,true);
+ const url=new URL(launch.frameUrl);assert.equal(url.hostname,'localhost');assert.match(url.pathname,/^\/api\/poker\/frame\/[0-9a-f]{48}$/);
+ const frame=await fetch(launch.frameUrl);
+ assert.equal(frame.status,200);assert.match(await frame.text(),/id="game"/,'the provider HTML is served unchanged');
+ assert.equal(frame.headers.get('content-security-policy'),'frame-ancestors https:','no sandbox on the game host');
+ assert.equal((await fetch(url.origin+'/api/me')).status,404,'the game host serves frames and nothing else');
+ await api('/api/poker/exit',token,'POST',{});
+});

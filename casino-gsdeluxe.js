@@ -376,7 +376,7 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
 // enabled: new games may be started (GSD_ENABLED=false stops launches only).
 // The game host serves game frames and nothing else, so no player ever signs in there.
 function frameHostGuard(frameHost){
- return (req,res,next)=>frameHost&&req.hostname===frameHost&&!req.path.startsWith('/api/casino/frame/')?res.status(404).type('text/plain').send('Not found'):next();
+ return (req,res,next)=>frameHost&&req.hostname===frameHost&&!/^\/api\/(casino|poker)\/frame\//.test(req.path)?res.status(404).type('text/plain').send('Not found'):next();
 }
 // GSDeluxe documents the callback JSON but not how it travels, so every usual form is read:
 // a raw JSON body, a form or multipart field holding it (or flat fields with data[x] keys),
