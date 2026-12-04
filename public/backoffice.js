@@ -40,6 +40,7 @@ const modules=[
   {key:'risk',title:'Risk & ekspozim',nav:'Risk Management',description:'Monitoroni detyrimet e hapura dhe përqendrimin e ekspozimit.',icon:'risk',permission:'risk.view'},
   {key:'finance',title:'Financat',nav:'Financat',description:'Balancat, transferimet dhe historiku financiar në një vend.',icon:'wallet',permission:'wallet.view',group:'FINANCA & RAPORTIM'},
   {key:'casino',title:'Casino',nav:'Casino',description:'Seancat e lojërave slot, GGR dhe seancat që kërkojnë verifikim.',icon:'wallet',center:true},
+  {key:'poker',title:'Poker',nav:'Poker',description:'Seancat e poker-it (klorpoker), transferimet dhe seancat që kërkojnë verifikim.',icon:'wallet',center:true},
   {key:'reports',title:'Raportet',nav:'Raportet',description:'Analizoni rezultatet e platformës për periudhën e zgjedhur.',icon:'chart',permission:'reports.view'},
   {key:'permissions',title:'Rolet & permissions',nav:'Permissions',description:'Përcaktoni saktësisht çfarë mund të bëjë çdo llogari.',icon:'key',permission:'permissions.manage',center:true,group:'ADMINISTRIMI'},
   {key:'platform-rules',title:'Rregullat e lojës',nav:'Rregullat e lojës',description:'Kombinimet e lejuara në një biletë dhe koha maksimale në pritje.',icon:'settings',center:true},
@@ -477,6 +478,7 @@ async function renderRoute(){
     if(key==='risk')return await riskPage(ctx);
     if(key==='notifications')return await platformNotificationsPage(ctx);
     if(key==='casino')return await casinoPage(ctx);
+    if(key==='poker')return await casinoPage(ctx,'poker');
     if(key==='api-monitor')return await apiMonitorPage(ctx);
     if(key==='live')return await livePage(ctx);
     if(key==='audit')return await auditPage(ctx);
@@ -999,9 +1001,11 @@ document.addEventListener('click',async e=>{
 // Casino (GSDeluxe transfer wallet). 'review' sessions are never settled automatically:
 // the center checks the GSDeluxe admin history and confirms the amount to return.
 const casinoStatus={opening:['Duke hapur','pending'],active:['Në lojë','accepted'],closing:['Duke u kthyer','pending'],closed:['Mbyllur','active'],failed:['Dështuar','cancelled'],review:['Për verifikim','blocked']};
-async function casinoPage(ctx){
- const d=await ctx.get('/api/center/casino/sessions'+dateRange());if(!ctx.valid())return;const s=d.summary;
- const disabled=d.enabled?'':'<div class="notice error">Casino nuk është aktive: mungojnë kredencialet GSDeluxe ose GSD_ENABLED=false.</div>';
+// key 'poker': the same transfer sessions for klorpoker under /api/center/poker.
+async function casinoPage(ctx,key='casino'){
+ const poker=key==='poker',label=poker?'Poker':'Casino',provider=poker?'klorpoker':'GSDeluxe',base='/api/center/'+key;
+ const d=await ctx.get(base+'/sessions'+dateRange());if(!ctx.valid())return;const s=d.summary;
+ const disabled=d.enabled?'':`<div class="notice error">${label} nuk është aktive: mungojnë kredencialet ${poker?'POKER_TOKEN_NAME, POKER_TOKEN_VALUE, POKER_API_HASH_KEY, POKER_CLUB_ID ose POKER_ENABLED=false':'GSDeluxe ose GSD_ENABLED=false'}.</div>`;
  if(d.mode==='seamless'){
   const kind={BET:['Bast','pending'],WIN:['Fitim','active'],REFUND:['Rimbursim','cancelled']};
   ctx.commit(`${periodBar()}${disabled}<div class="metrics">${metric('Baste',money(s.bets),number(s.transactions)+' transaksione','wallet')}${metric('Fitime',money(s.wins),number(s.players)+' lojtarë','wallet')}${metric('Rimbursime',money(s.refunds),'Raunde të anuluara','audit')}${metric('GGR casino',money(s.ggr),'Baste − fitime − rimbursime','chart',true)}</div>`+
@@ -1010,15 +1014,15 @@ async function casinoPage(ctx){
  }
  const status=v=>{const [label,kind]=casinoStatus[v]||[v,''];return `<span class="badge ${kind}"><i class="status-dot"></i>${esc(label)}</span>`;};
  const actions=r=>r.status==='review'?button('Zgjidh','casino-resolve:'+r.id,'primary'):['opening','active','closing'].includes(r.status)?button('Riprovo kthimin','casino-retry:'+r.id):'';
- ctx.commit(`${periodBar()}${d.enabled?'':'<div class="notice error">Casino nuk është aktive: mungojnë kredencialet GSDeluxe ose GSD_ENABLED=false.</div>'}<div class="metrics">${metric('Dërguar në lojë',money(s.sent),'Seanca të mbyllura','wallet')}${metric('Kthyer nga loja',money(s.returned),'Seanca të mbyllura','wallet')}${metric('GGR casino',money(s.ggr),'Dërguar − kthyer','chart',true)}${metric('Për verifikim',number(s.review),number(s.open)+' seanca të hapura','audit')}</div>`+
+ ctx.commit(`${periodBar()}${disabled}<div class="metrics">${metric('Dërguar në lojë',money(s.sent),'Seanca të mbyllura','wallet')}${metric('Kthyer nga loja',money(s.returned),'Seanca të mbyllura','wallet')}${metric('GGR '+label.toLowerCase(),money(s.ggr),'Dërguar − kthyer','chart',true)}${metric('Për verifikim',number(s.review),number(s.open)+' seanca të hapura','audit')}</div>`+
   panel('Seancat','500 seancat më të fundit për periudhën.',table(d.sessions,[['ID / HAPUR',r=>`<strong>#${r.id}</strong><span class="subline">${esc(date(r.opened_at))}</span>`],['LOJTARI',r=>`<a href="#/account/${r.user_id}/profile">${esc(r.username)}</a>`],['LOJA',r=>esc(r.game_name||'#'+(r.game_id||'—'))],['DËRGUAR',r=>money(Number(r.amount_cents)/100)],['KTHYER',r=>r.returned_cents==null?'—':money(Number(r.returned_cents)/100)],['STATUSI',r=>status(r.status)+(r.error?`<span class="subline">${esc(r.error)}</span>`:'')],['',actions]])));
  bindPeriod();
  $('content').onclick=async e=>{const b=e.target.closest('[data-action^="casino-"]');if(!b)return;const [action,id]=b.dataset.action.split(':');const row=d.sessions.find(r=>String(r.id)===id);
   try{
-   if(action==='casino-retry'){b.disabled=true;await api(`/api/center/casino/sessions/${id}/retry`,'POST',{});notice('Kthimi u riprovua.');return renderRoute();}
-   b.disabled=true;let held='nuk mund të lexohet';try{const p=await api(`/api/center/casino/sessions/${id}/provider`);held=p.estimatedEur==null?p.providerCredit+' kredite':money(p.estimatedEur)+' ('+p.providerCredit+' kredite)';}catch(_){}finally{b.disabled=false;}
-   showDialog('Zgjidh seancën #'+id,`<p>Lojtari <strong>${esc(row.username)}</strong> · dërguar ${money(Number(row.amount_cents)/100)}.</p><p>${esc(row.error||'')}</p><p>Krediti aktual te GSDeluxe: <strong>${esc(held)}</strong>. Kontrolloni historikun në faqen Admin të GSDeluxe dhe vendosni shumën që i kthehet lojtarit. Krediti i mbetur te GSDeluxe tërhiqet automatikisht.</p><form id="casinoResolve" class="form"><label>Shuma për t'u kthyer (EUR)<input name="amount" type="number" min="0" step="0.01" required></label><button class="button primary">Konfirmo</button></form>`,'CASINO');
-   bindForm('casinoResolve',async f=>{await api(`/api/center/casino/sessions/${id}/resolve`,'POST',{amount:Number(f.get('amount'))});$('dialog').close();notice('Seanca u zgjidh.');await renderRoute();});
+   if(action==='casino-retry'){b.disabled=true;await api(`${base}/sessions/${id}/retry`,'POST',{});notice('Kthimi u riprovua.');return renderRoute();}
+   b.disabled=true;let held='nuk mund të lexohet';try{const p=await api(`${base}/sessions/${id}/provider`);held=p.estimatedEur==null?p.providerCredit+' kredite':money(p.estimatedEur)+' ('+p.providerCredit+' kredite)';}catch(_){}finally{b.disabled=false;}
+   showDialog('Zgjidh seancën #'+id,`<p>Lojtari <strong>${esc(row.username)}</strong> · dërguar ${money(Number(row.amount_cents)/100)}.</p><p>${esc(row.error||'')}</p><p>Krediti aktual te ${provider}: <strong>${esc(held)}</strong>. Kontrolloni historikun në faqen Admin të ${provider} dhe vendosni shumën që i kthehet lojtarit. Krediti i mbetur te ${provider} tërhiqet automatikisht.</p><form id="casinoResolve" class="form"><label>Shuma për t'u kthyer (EUR)<input name="amount" type="number" min="0" step="0.01" required></label><button class="button primary">Konfirmo</button></form>`,label.toUpperCase());
+   bindForm('casinoResolve',async f=>{await api(`${base}/sessions/${id}/resolve`,'POST',{amount:Number(f.get('amount'))});$('dialog').close();notice('Seanca u zgjidh.');await renderRoute();});
   }catch(error){b.disabled=false;notice(error.message,true);}
  };
 }

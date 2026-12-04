@@ -28,7 +28,7 @@ async function boot(t,extraEnv){
  const base='http://127.0.0.1:'+port;
  let child,output='';
  async function start(){
-  child=spawn(process.execPath,['server.js'],{cwd:__dirname,env:{...process.env,PORT:String(port),DB_FILE:path.join(dir,'test.db'),CENTER_PASSWORD:'Test-only-root-917!',DISABLE_UPSTREAM:'true',GSD_API_URL:`http://127.0.0.1:${provider.address().port}/api.php`,GSD_TOKEN_NAME:'test-token',GSD_TOKEN_VALUE:'token-value',GSD_API_HASH_KEY:'hash-key',GSD_CLUB_ID:'12',...(typeof extraEnv==='function'?extraEnv(port):extraEnv)},stdio:['ignore','pipe','pipe']});
+  child=spawn(process.execPath,['server.js'],{cwd:__dirname,env:{...process.env,PORT:String(port),DB_FILE:path.join(dir,'test.db'),CENTER_PASSWORD:'Test-only-root-917!',DISABLE_UPSTREAM:'true',GSD_API_URL:`http://127.0.0.1:${provider.address().port}/api.php`,GSD_TOKEN_NAME:'test-token',GSD_TOKEN_VALUE:'token-value',GSD_API_HASH_KEY:'hash-key',GSD_CLUB_ID:'12',...(typeof extraEnv==='function'?extraEnv(port,`http://127.0.0.1:${provider.address().port}/api.php`):extraEnv)},stdio:['ignore','pipe','pipe']});
   child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
   for(let i=0;i<300;i++){if(child.exitCode!==null)throw Error(output);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));if(i===299)throw Error('Startup timeout: '+output);}
  }
@@ -126,4 +126,25 @@ test('seamless mode: signed callbacks within 50 ms and journal survives a crash'
  const report=await api('/api/center/casino/sessions',await ctx.login('center','Test-only-root-917!')); // staff sessions end on restart
  assert.equal(report.mode,'seamless');assert.equal(report.summary.bets,27);assert.equal(report.summary.wins,25);assert.equal(report.summary.ggr,2);
  assert.equal(report.transactions.length,41);
+});
+
+test('poker (klorpoker) runs the transfer flow on its own routes, tables and ledger',async t=>{
+ const {api,root,token,state,base}=await boot(t,(port,providerUrl)=>({POKER_API_URL:providerUrl,POKER_TOKEN_NAME:'test-token',POKER_TOKEN_VALUE:'token-value',POKER_API_HASH_KEY:'hash-key',POKER_CLUB_ID:'12',POKER_LOGIN_PREFIX:'pk'}));
+ await api('/api/poker/games',root,'GET',undefined,403);
+ const {games}=await api('/api/poker/games',token);
+ assert.equal(games[0].id,17);
+ const launch=await api('/api/poker/launch',token,'POST',{gameId:17,width:1000,height:600});
+ assert.ok(launch.frameUrl.startsWith('/api/poker/frame/'),'poker frames are served under /api/poker');
+ assert.equal((await api('/api/me',token)).user.balance,0,'the balance went to the poker table');
+ assert.equal(state.credit,5000*100);
+ assert.ok([...state.users.keys()].some(u=>u.startsWith('pk')),'poker logins use their own prefix');
+ const frame=await fetch(base+launch.frameUrl);assert.equal(frame.status,200);
+ state.credit+=250*100; // won 2.50 at the table
+ const exit=await api('/api/poker/exit',token,'POST',{});
+ assert.equal(exit.balance,52.5);assert.equal(state.credit,0);
+ const report=await api('/api/center/poker/sessions',root);
+ assert.equal(report.mode,'transfer');assert.equal(report.sessions[0].status,'closed');assert.equal(report.summary.ggr,-2.5);
+ assert.equal((await api('/api/center/casino/sessions',root)).transactions.length,0,'the casino has its own records');
+ const wallet=JSON.stringify(await api('/api/wallet',token));
+ assert.ok(wallet.includes('poker_out')&&wallet.includes('poker_in'));
 });

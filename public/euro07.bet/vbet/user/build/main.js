@@ -64,7 +64,7 @@ function findLiveGame(id){const key=String(id??'');return cache.find(x=>String(x
 function setHashForMode(m){const target=m==='live'?'#/InPlay':m==='mybets'?'#/MyBets':'#/';if(location.hash!==target)history.pushState({mode:m},'',target)}
 function setHashForLiveMatch(game){const id=liveGameId(game);if(!/^\d+$/.test(id))return;const target=`#/livematch/${id}?sportId=${sportIdForGame(game)}`;if(location.hash!==target)history.pushState({mode:'livematch',gameId:id},'',target)}
 function parseLiveMatchHash(){const m=String(location.hash||'').match(/^#\/livematch\/(\d+)(?:\?sportId=(\d+))?\/?$/i);return m?{gameId:m[1],sportId:m[2]||'1'}:null}
-function modeFromHash(){if(/^#\/AccountBalance\/?$/i.test(location.hash))return'finance';if(/^#\/Casino\/?$/i.test(location.hash))return'casino';if(parseLiveMatchHash())return'livematch';if(/^#\/MyBets\/?$/i.test(location.hash))return'mybets';return /^#\/InPlay\/?$/i.test(location.hash)?'live':'home'}
+function modeFromHash(){if(/^#\/AccountBalance\/?$/i.test(location.hash))return'finance';if(/^#\/(Casino|Poker)\/?$/i.test(location.hash))return'casino';if(parseLiveMatchHash())return'livematch';if(/^#\/MyBets\/?$/i.test(location.hash))return'mybets';return /^#\/InPlay\/?$/i.test(location.hash)?'live':'home'}
 function sportIcon(sport,fallback){
   const icon=({soccer:['Soccer','⚽'],1:['Soccer','⚽'],basketball:['Basketball','🏀'],2:['Basketball','🏀']})[String(sport)];
   return icon?`<img class="sport-category-icon" src="https://www.bet365.com/home/images/Home/imgs/LeagueLogo/zClass_26_${icon[0]}.svg" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('${icon[1]}'))">`:fallback;
@@ -889,7 +889,7 @@ function startTicketNotifications(){
   ticketNotificationStream.onerror=()=>{};
 }
 function setMode(m,{fromHash=false}={}){
-  if(m==='casino'){openCasino({fromHash});return;}
+  if(m==='casino'){openCasino({fromHash,product:productFromHash()});return;}
   if(mode==='casino')exitCasinoGame();
   if(m==='finance'){openPlayerFinance({fromHash});return;}
   restoreInlineControl();
@@ -967,7 +967,7 @@ function setAuthState(u){
       if(user.role==='user')startTicketNotifications();
       if(user.role==='user')restoreUserPendingTicket();
       if(mode==='finance')openPlayerFinance({fromHash:true});
-      if(mode==='casino')openCasino({fromHash:true});
+      if(mode==='casino')openCasino({fromHash:true,product:productFromHash()});
 
   }else{
     stopTicketNotifications();
@@ -1469,24 +1469,36 @@ async function renderHierarchyDirectory(data){
  $('directorySearch').oninput=draw;draw();
 }
 
-// Casino (GSDeluxe slots). The server owns the wallet (seamless callbacks, or a
-// transfer that is swept back); the page only reports exit and keeps the session alive.
-let casinoGames=null,casinoPing=null,casinoSequence=0;
-async function openCasino({fromHash=false}={}){
+// Casino (GSDeluxe slots) and Poker (klorpoker). The server owns the wallet (seamless callbacks,
+// or a transfer that is swept back); the page only reports exit and keeps the session alive.
+// Both use the same lobby and game frame under /api/casino or /api/poker.
+const casinoProducts={casino:{title:'Casino',hash:'#/Casino'},poker:{title:'Poker',hash:'#/Poker'}};
+let casinoGames={},casinoProduct='casino',casinoPing=null,casinoSequence=0;
+const casinoApi=path=>'/api/'+casinoProduct+path;
+const productFromHash=()=>/^#\/Poker\/?$/i.test(location.hash)?'poker':'casino';
+async function openCasino({fromHash=false,product='casino'}={}){
+ if(!casinoProducts[product])product='casino';
+ // Leaving one product's game first returns its balance before the other is opened.
+ if(product!==casinoProduct&&$('casinoFrame'))await exitCasinoGame();
+ casinoProduct=product;
  restoreInlineControl();cancelPageLoad();clearInterval(timer);timer=null;++liveLoadSequence;closeLiveMarkets();stopLiveStream();stopOpenMarketsRefresh();mode='casino';hideUserMenu();$('sportsbar').style.display='none';
- if(!fromHash&&location.hash!=='#/Casino')history.pushState({mode:'casino'},'','#/Casino');
+ const {title,hash}=casinoProducts[product];
+ if(!fromHash&&location.hash!==hash)history.pushState({mode:'casino'},'',hash);
  $('homeBtn').classList.remove('active');$('liveBtn').classList.remove('active');$('myTopBtn').classList.remove('active');document.body.classList.remove('live-page','mybets-page');
- document.querySelectorAll('.sideTool').forEach(b=>b.classList.toggle('active',b.hasAttribute('data-sidebar-casino')));
+ document.querySelectorAll('.sideTool').forEach(b=>b.classList.toggle('active',b.hasAttribute('data-sidebar-'+product)));
  if(!user||user.role!=='user'){$('content').innerHTML='<div class="emptySlip">Kyçu si lojtar për të luajtur lojërat.</div>';return;}
  if($('casinoFrame'))return;
- const sequence=++casinoSequence;$('content').innerHTML='<div class="sports-loading">Duke ngarkuar lojërat…</div>';
- try{if(!casinoGames)casinoGames=(await controlFetch('/api/casino/games')).games||[];if(sequence!==casinoSequence||mode!=='casino')return;renderCasinoLobby();}
- catch(e){if(sequence===casinoSequence&&mode==='casino'){$('content').innerHTML='<div class="emptySlip">'+esc(e.message)+' <button id="retryCasino">Provo përsëri</button></div>';$('retryCasino').onclick=()=>openCasino({fromHash:true});}}
+ const sequence=++casinoSequence;$('content').innerHTML='<div class="sports-loading">Duke ngarkuar '+(product==='poker'?'poker-in':'lojërat')+'…</div>';
+ try{if(!casinoGames[product])casinoGames[product]=(await controlFetch(casinoApi('/games'))).games||[];if(sequence!==casinoSequence||mode!=='casino'||casinoProduct!==product)return;renderCasinoLobby();
+  // Poker with a single table room opens it directly.
+  const only=product==='poker'&&casinoGames.poker.length===1&&document.querySelector('[data-casino-game]');if(only)only.click();}
+ catch(e){if(sequence===casinoSequence&&mode==='casino'){$('content').innerHTML='<div class="emptySlip">'+esc(e.message)+' <button id="retryCasino">Provo përsëri</button></div>';$('retryCasino').onclick=()=>openCasino({fromHash:true,product});}}
 }
 function renderCasinoLobby(message=''){
- $('content').innerHTML=`<section class="casino-lobby"><header class="create-account-header"><button type="button" id="casinoBack" aria-label="Kthehu">‹</button><strong>Casino</strong></header><div class="casino-toolbar"><input id="casinoSearch" type="search" placeholder="Kërko lojën…" autocomplete="off"><span>Luani me balancën e llogarisë suaj.</span></div><div id="casinoMsg" class="casino-msg" role="status">${esc(message)}</div><div id="casinoGrid" class="casino-grid"></div></section>`;
+ const games=casinoGames[casinoProduct]||[];
+ $('content').innerHTML=`<section class="casino-lobby"><header class="create-account-header"><button type="button" id="casinoBack" aria-label="Kthehu">‹</button><strong>${casinoProducts[casinoProduct].title}</strong></header><div class="casino-toolbar"><input id="casinoSearch" type="search" placeholder="Kërko lojën…" autocomplete="off"><span>Luani me balancën e llogarisë suaj.</span></div><div id="casinoMsg" class="casino-msg" role="status">${esc(message)}</div><div id="casinoGrid" class="casino-grid"></div></section>`;
  $('casinoBack').onclick=openSportsHome;
- const draw=()=>{const q=$('casinoSearch').value.trim().toLowerCase(),rows=casinoGames.filter(g=>!q||g.name.toLowerCase().includes(q));
+ const draw=()=>{const q=$('casinoSearch').value.trim().toLowerCase(),rows=games.filter(g=>!q||g.name.toLowerCase().includes(q));
   $('casinoGrid').innerHTML=rows.length?rows.map(g=>`<button type="button" class="casino-tile" data-casino-game="${g.id}"><span class="casino-thumb">${g.icon?`<img src="${esc(g.icon)}" alt="" loading="lazy">`:''}</span><span class="casino-name">${esc(g.name)}</span></button>`).join(''):'<div class="emptySlip">Asnjë lojë nuk u gjet.</div>';
   $('casinoGrid').querySelectorAll('[data-casino-game]').forEach(b=>b.onclick=()=>launchCasinoGame(Number(b.dataset.casinoGame),b));};
  $('casinoSearch').oninput=draw;draw();
@@ -1496,24 +1508,25 @@ async function launchCasinoGame(gameId,button){
  document.querySelectorAll('.casino-tile').forEach(b=>b.disabled=true);button.classList.add('loading');$('casinoMsg').textContent='Duke hapur lojën…';
  try{
   const box=$('content'),width=Math.round(Math.max(320,box.clientWidth)),height=Math.round(Math.max(360,window.innerHeight-150));
-  const d=await controlFetch('/api/casino/launch',{method:'POST',body:JSON.stringify({gameId,width,height})});
+  const d=await controlFetch(casinoApi('/launch'),{method:'POST',body:JSON.stringify({gameId,width,height})});
   if(mode!=='casino'){exitCasinoGame();return;}
   $('content').innerHTML=`<section class="casino-play"><header class="create-account-header"><button type="button" id="casinoExit" aria-label="Dil nga loja">‹</button><strong>${esc(d.game||'Loja')}</strong><button type="button" id="casinoFull" class="casino-full" aria-label="Ekran i plotë">⛶</button></header><iframe id="casinoFrame" title="${esc(d.game||'Loja')}" src="${esc(d.frameUrl)}" ${d.external?'':'sandbox="allow-scripts allow-forms allow-popups allow-pointer-lock allow-orientation-lock"'} allow="fullscreen; autoplay" allowfullscreen referrerpolicy="no-referrer" style="height:${height}px"></iframe></section>`;
   $('casinoExit').onclick=()=>exitCasinoGame().then(()=>{if(mode==='casino')renderCasinoLobby();});
   $('casinoFull').onclick=()=>$('casinoFrame').requestFullscreen?.().catch(()=>{});
-  clearInterval(casinoPing);casinoPing=setInterval(()=>{controlFetch('/api/casino/ping',{method:'POST'}).catch(()=>{});scheduleWalletRefresh();},30000);
+  clearInterval(casinoPing);casinoPing=setInterval(()=>{controlFetch(casinoApi('/ping'),{method:'POST'}).catch(()=>{});scheduleWalletRefresh();},30000);
   scheduleWalletRefresh();
  }catch(e){if(mode==='casino'&&$('casinoMsg')){$('casinoMsg').textContent=e.message;document.querySelectorAll('.casino-tile').forEach(b=>{b.disabled=false;b.classList.remove('loading');});}scheduleWalletRefresh();}
 }
 async function exitCasinoGame(){
  clearInterval(casinoPing);casinoPing=null;
  const frame=$('casinoFrame');if(!frame)return;frame.remove();
- try{await controlFetch('/api/casino/exit',{method:'POST'});}catch(_){/* The server sweeps idle sessions on its own. */}
+ try{await controlFetch(casinoApi('/exit'),{method:'POST'});}catch(_){/* The server sweeps idle sessions on its own. */}
  scheduleWalletRefresh();
 }
 window.addEventListener('message',e=>{if(e.data==='api_exit'&&$('casinoFrame'))exitCasinoGame().then(()=>{if(mode==='casino')renderCasinoLobby();});});
-window.addEventListener('pagehide',()=>{if($('casinoFrame')&&token)fetch('/api/casino/exit',{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+token}}).catch(()=>{});});
-document.querySelector('[data-sidebar-casino]').addEventListener('click',()=>{if(mode!=='casino')openCasino();});
+window.addEventListener('pagehide',()=>{if($('casinoFrame')&&token)fetch(casinoApi('/exit'),{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+token}}).catch(()=>{});});
+document.querySelector('[data-sidebar-casino]').addEventListener('click',()=>{if(mode!=='casino'||casinoProduct!=='casino')openCasino({product:'casino'});});
+document.querySelector('[data-sidebar-poker]')?.addEventListener('click',()=>{if(mode!=='casino'||casinoProduct!=='poker')openCasino({product:'poker'});});
 
 // Accepting never rewrites the player's odds; a moved market needs explicit confirmation.
 async function acceptControlTicket(id){

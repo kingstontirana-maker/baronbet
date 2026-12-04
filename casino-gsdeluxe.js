@@ -51,7 +51,12 @@ function gameUrl(html){
 }
 const FINAL=new Set(['closed','failed']);
 
-function createCasino({run,get,all,tx,now,client,config={},alert=()=>{},log=console}){
+function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},alert:alertDb=()=>{},log=console}){
+ // A second provider (key 'poker') runs the same flows on its own tables, ledger types and alerts.
+ const P=/^[a-z]+$/.test(String(config.key||''))?String(config.key):'casino',label=String(config.label||'Casino');
+ const q=sql=>P==='casino'?sql:String(sql).replace(/\bcasino_(accounts|sessions|transactions|callback_ips)\b/g,P+'_$1').replace(/\bidx_casino_/g,'idx_'+P+'_');
+ const run=(sql,args)=>runDb(q(sql),args),get=(sql,args)=>getDb(q(sql),args),all=(sql,args)=>allDb(q(sql),args);
+ const alert=(key,code,title,details)=>P==='casino'?alertDb(key,code,title,details):alertDb(String(key).replace(/^casino:/,P+':'),String(code).replace(/^casino_/,P+'_'),String(title).replace(/[Cc]asino/g,label),details);
  const cfg={clubId:Number(config.clubId),loginPrefix:String(config.loginPrefix||'bb'),balanceDenomination:Number(config.balanceDenomination??100),gameDenomination:config.gameDenomination==null||config.gameDenomination===''?null:Number(config.gameDenomination),currency:String(config.currency||'EUR'),idleMs:Number(config.idleMs??180000),maxCredit:1500000,
   frameOrigin:config.frameOrigin?new URL(config.frameOrigin).origin:'',
   mode:config.mode==='transfer'?'transfer':'seamless',callbackSkewMs:Number(config.callbackSkewSeconds??120)*1000,
@@ -74,7 +79,8 @@ function createCasino({run,get,all,tx,now,client,config={},alert=()=>{},log=cons
  function credit(userId,amountCents,type,sessionId,text){
   const u=get('SELECT id,balance FROM users WHERE id=?',[userId]);const balance=(cents(u.balance)+amountCents)/100;
   run('UPDATE users SET balance=? WHERE id=?',[balance,userId]);
-  run('INSERT INTO wallet_transactions(user_id,type,amount,balance_before,balance_after,currency,reference,note) VALUES(?,?,?,?,?,?,?,?)',[userId,type,amountCents/100,Number(u.balance),balance,cfg.currency,'casino:'+sessionId+':'+type,text]);
+  const kind=P==='casino'?type:String(type).replace(/^casino_/,P+'_');
+  run('INSERT INTO wallet_transactions(user_id,type,amount,balance_before,balance_after,currency,reference,note) VALUES(?,?,?,?,?,?,?,?)',[userId,kind,amountCents/100,Number(u.balance),balance,cfg.currency,P+':'+sessionId+':'+kind,P==='casino'?text:String(text).replace(/^Casino/,label)]);
   return balance;
  }
  function toReview(s,reason,details={}){note(s.id,{status:'review',error:reason});alert('casino:review:'+s.id,'casino_review','Seancë casino për verifikim',{sessionId:s.id,userId:s.user_id,reason,...details});}
@@ -261,7 +267,7 @@ function createCasino({run,get,all,tx,now,client,config={},alert=()=>{},log=cons
   // that foreign origin itself, and the game keeps its own cookies and storage.
   const direct=gameUrl(html);if(direct)return {frameUrl:direct,external:true,game:game.name};
   const key=crypto.randomBytes(24).toString('hex');frames.set(key,{html,userId,expires:Date.now()+60000});
-  return cfg.frameOrigin?{frameUrl:cfg.frameOrigin+'/api/casino/frame/'+key,external:true,game:game.name}:{frameUrl:'/api/casino/frame/'+key,external:false,game:game.name};
+  return cfg.frameOrigin?{frameUrl:cfg.frameOrigin+'/api/'+P+'/frame/'+key,external:true,game:game.name}:{frameUrl:'/api/'+P+'/frame/'+key,external:false,game:game.name};
  }
  async function launch(userId,options){
   if(cfg.mode==='seamless'){
@@ -409,12 +415,13 @@ function bodyShape(raw,contentType){
  return {content_type:String(contentType||'').slice(0,80),length:text.length,starts:text.trim().slice(0,1).replace(/[^\[{<\w%-]/,'?'),fields:names.join(',')};
 }
 
-function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustProxy=false,frameHost='',frameAncestors='https:',envelopeKeys={}}){
- const player=(req,res,next)=>auth(req,res,()=>req.user.role==='user'?next():jsonError(res,403,'Casino është vetëm për lojtarët.'));
- const fail=(res,e)=>{if(!e.status)console.error('Casino:',e.message);jsonError(res,e.status||502,e.status?e.message:'Casino është përkohësisht e padisponueshme.');};
- const guard=(fn,launching=false)=>async(req,res)=>{if(!configured||(launching&&!enabled))return jsonError(res,503,'Casino nuk është aktive.',{code:'CASINO_DISABLED'});try{await fn(req,res);}catch(e){fail(res,e);}};
+function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustProxy=false,frameHost='',frameAncestors='https:',envelopeKeys={},key='casino',label='Casino'}){
+ const base='/api/'+key,center='/api/center/'+key;
+ const player=(req,res,next)=>auth(req,res,()=>req.user.role==='user'?next():jsonError(res,403,label+' është vetëm për lojtarët.'));
+ const fail=(res,e)=>{if(!e.status)console.error(label+':',e.message);jsonError(res,e.status||502,e.status?e.message:label+' është përkohësisht e padisponueshme.');};
+ const guard=(fn,launching=false)=>async(req,res)=>{if(!configured||(launching&&!enabled))return jsonError(res,503,label+' nuk është aktive.',{code:key.toUpperCase()+'_DISABLED'});try{await fn(req,res);}catch(e){fail(res,e);}};
  // Seamless wallet callbacks called by GSDeluxe. Always HTTP 200; errors travel in the body.
- app.post('/api/casino/gsd/:command(balance|changebalance)',express.text({type:()=>true,limit:'64kb'}),(req,res)=>{
+ if(key==='casino')app.post('/api/casino/gsd/:command(balance|changebalance)',express.text({type:()=>true,limit:'64kb'}),(req,res)=>{
   let body=parseCallbackBody(req.body,req.headers['content-type'],req.query,envelopeKeys);
   if(!body)body={unparsed:bodyShape(req.body,req.headers['content-type'])};
   const forwarded=trustProxy&&String(req.headers['x-forwarded-for']||'').split(',')[0].trim();
@@ -422,26 +429,26 @@ function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustPro
   const result=configured?casino.callback(body&&body.command===req.params.command?body:{...(body||{}),command:undefined},ip):{response:{status:'ERROR',data:{error_code:'ERR7',error_message:'Casino is not configured'}}};
   res.status(200).json(result);
  });
- app.get('/api/casino/status',player,(req,res)=>res.json({enabled:configured&&enabled,open:configured?casino.openSessions(req.user.id).map(s=>({id:s.id,status:s.status,game:s.game_name})):[]}));
- app.get('/api/casino/games',player,guard(async(req,res)=>res.json({games:await casino.gameList(req.user.id)}),true));
- app.post('/api/casino/launch',player,guard(async(req,res)=>{const gameId=Number(req.body?.gameId);if(!Number.isSafeInteger(gameId)||gameId<=0)return jsonError(res,400,'Loja e pavlefshme.');res.json(await casino.launch(req.user.id,{gameId,width:req.body.width,height:req.body.height}));},true));
- app.post('/api/casino/exit',player,guard(async(req,res)=>res.json(await casino.exit(req.user.id))));
- app.post('/api/casino/ping',player,guard(async(req,res)=>res.json(await casino.ping(req.user.id))));
+ app.get(base+'/status',player,(req,res)=>res.json({enabled:configured&&enabled,open:configured?casino.openSessions(req.user.id).map(s=>({id:s.id,status:s.status,game:s.game_name})):[]}));
+ app.get(base+'/games',player,guard(async(req,res)=>res.json({games:await casino.gameList(req.user.id)}),true));
+ app.post(base+'/launch',player,guard(async(req,res)=>{const gameId=Number(req.body?.gameId);if(!Number.isSafeInteger(gameId)||gameId<=0)return jsonError(res,400,'Loja e pavlefshme.');res.json(await casino.launch(req.user.id,{gameId,width:req.body.width,height:req.body.height}));},true));
+ app.post(base+'/exit',player,guard(async(req,res)=>res.json(await casino.exit(req.user.id))));
+ app.post(base+'/ping',player,guard(async(req,res)=>res.json(await casino.ping(req.user.id))));
  // One-time URL for the iframe (iframes cannot send the bearer header). On the dedicated
  // game host (GSD_FRAME_ORIGIN) the provider document gets a normal origin of its own, so its
  // games can use storage and cookies, while the browser keeps it away from the player's
  // session on the site. Without that host it falls back to an opaque sandbox.
- app.get('/api/casino/frame/:key',(req,res)=>{
+ app.get(base+'/frame/:key',(req,res)=>{
   const f=configured&&casino.frame(String(req.params.key));
   if(!f)return res.status(404).type('text/plain').send('Loja ka skaduar. Hapeni përsëri.');
   if(frameHost&&req.hostname===frameHost){res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy','frame-ancestors '+frameAncestors);}
   else{res.setHeader('Content-Security-Policy','sandbox allow-scripts allow-forms allow-popups allow-pointer-lock allow-orientation-lock');res.setHeader('X-Frame-Options','SAMEORIGIN');}
   res.type('html').send(f.html);
  });
- app.get('/api/center/casino/sessions',centerAuth,(req,res)=>res.json({enabled:configured&&enabled,...casino.report({from:req.query.from,to:req.query.to})}));
- app.get('/api/center/casino/sessions/:id/provider',centerAuth,guard(async(req,res)=>res.json(await casino.inspect(Number(req.params.id)))));
- app.post('/api/center/casino/sessions/:id/retry',centerAuth,guard(async(req,res)=>res.json({session:await casino.retry(Number(req.params.id))})));
- app.post('/api/center/casino/sessions/:id/resolve',centerAuth,guard(async(req,res)=>res.json({session:await casino.resolve(Number(req.params.id),Number(req.body?.amount),req.user.id)})));
+ app.get(center+'/sessions',centerAuth,(req,res)=>res.json({enabled:configured&&enabled,...casino.report({from:req.query.from,to:req.query.to})}));
+ app.get(center+'/sessions/:id/provider',centerAuth,guard(async(req,res)=>res.json(await casino.inspect(Number(req.params.id)))));
+ app.post(center+'/sessions/:id/retry',centerAuth,guard(async(req,res)=>res.json({session:await casino.retry(Number(req.params.id))})));
+ app.post(center+'/sessions/:id/resolve',centerAuth,guard(async(req,res)=>res.json({session:await casino.resolve(Number(req.params.id),Number(req.body?.amount),req.user.id)})));
 }
 
 module.exports={encrypt,decrypt,sign,gameUrl,parseCallbackBody,bodyShape,GsdError,createClient,createCasino,mount,frameHostGuard};
