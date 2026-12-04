@@ -53,7 +53,7 @@ const FINAL=new Set(['closed','failed']);
 
 function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},alert:alertDb=()=>{},log=console}){
  // A second provider (key 'poker') runs the same flows on its own tables, ledger types and alerts.
- const P=/^[a-z]+$/.test(String(config.key||''))?String(config.key):'casino',label=String(config.label||'Casino');
+ const P=/^[a-z]+$/.test(String(config.key||''))?String(config.key):'casino',label=String(config.label||'Casino'),word=label.toLowerCase();
  const q=sql=>P==='casino'?sql:String(sql).replace(/\bcasino_(accounts|sessions|transactions|callback_ips)\b/g,P+'_$1').replace(/\bidx_casino_/g,'idx_'+P+'_');
  const run=(sql,args)=>runDb(q(sql),args),get=(sql,args)=>getDb(q(sql),args),all=(sql,args)=>allDb(q(sql),args);
  const alert=(key,code,title,details)=>P==='casino'?alertDb(key,code,title,details):alertDb(String(key).replace(/^casino:/,P+':'),String(code).replace(/^casino_/,P+'_'),String(title).replace(/[Cc]asino/g,label),details);
@@ -215,7 +215,7 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
     return get('SELECT * FROM casino_accounts WHERE user_id=?',[userId]);}
    catch(e){if(!(e.code===-3005||e.code===-3001))throw e;}
   }
-  throw Error('Llogaria e casino-s nuk mund të krijohet.');
+  throw Error('Llogaria e '+word+'-s nuk mund të krijohet.');
  }
  async function login(userId,fresh=false){
   const cached=jwts.get(userId);if(cached&&!fresh&&Date.now()-cached.at<10*60000)return cached;
@@ -283,7 +283,7 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
   return locked(userId,async()=>{
    for(const s of openSessions(userId))await sweep(s.id);
    const pending=openSessions(userId);
-   if(pending.some(s=>s.status==='review'))throw Object.assign(Error('Ka një seancë casino në verifikim. Kontaktoni administratorin.'),{status:409});
+   if(pending.some(s=>s.status==='review'))throw Object.assign(Error('Ka një seancë '+word+' në verifikim. Kontaktoni administratorin.'),{status:409});
    if(pending.length)throw Object.assign(Error('Balanca nga loja e mëparshme po rikthehet. Provoni përsëri pas pak.'),{status:409});
    const game=(await gameList(userId)).find(g=>g.id===gameId);if(!game)throw Object.assign(Error('Loja nuk u gjet.'),{status:404});
    const {jwt,currencyId}=await login(userId,true);
@@ -291,21 +291,24 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
    if(leftover!==0){
     const id=tx(()=>{run("INSERT INTO casino_sessions(user_id,game_id,status,amount_cents,error,opened_at,last_seen_at) VALUES(?,?,'review',0,?,?,?)",[userId,gameId,'Kredit i papritur në GSDeluxe: '+leftover,now(),now()]);return Number(get('SELECT last_insert_rowid() id').id);});
     alert('casino:review:'+id,'casino_review','Seancë casino për verifikim',{sessionId:id,userId,leftover});
-    throw Object.assign(Error('Llogaria e casino-s ka nevojë për verifikim. Kontaktoni administratorin.'),{status:409});
+    throw Object.assign(Error('Llogaria e '+word+'-s ka nevojë për verifikim. Kontaktoni administratorin.'),{status:409});
    }
    const known=Number(get("SELECT credit_per_cent f FROM casino_sessions WHERE credit_per_cent>0 ORDER BY id DESC LIMIT 1")?.f||0);
    const id=tx(()=>{
     const u=get('SELECT balance,reserved_balance,status FROM users WHERE id=?',[userId]);
     let amount=cents(u.balance)-cents(u.reserved_balance);if(known>0)amount=Math.min(amount,Math.floor(cfg.maxCredit/known));
-    if(u.status!=='active'||amount<=0)throw Object.assign(Error('Nuk keni balancë të disponueshme për casino.'),{status:400});
+    if(u.status!=='active'||amount<=0)throw Object.assign(Error('Nuk keni balancë të disponueshme për '+word+'.'),{status:400});
     run("INSERT INTO casino_sessions(user_id,game_id,game_name,status,amount_cents,opened_at,last_seen_at) VALUES(?,?,?,'opening',?,?,?)",[userId,gameId,game.name,amount,now(),now()]);
     const sid=Number(get('SELECT last_insert_rowid() id').id);credit(userId,-amount,'casino_out',sid,`Casino: ${game.name} (seanca #${sid})`);return sid;
    });
    const s=session(id);
    try{await client.call('balance_operation',{jwt,operation:'increase',sum:s.amount_cents,denomenation:cfg.balanceDenomination});}
    catch(e){
-    if(e.definite){tx(()=>{credit(userId,s.amount_cents,'casino_in',id,`Casino: transferimi u refuzua (#${id})`);run("UPDATE casino_sessions SET status='failed',returned_cents=amount_cents,error=?,closed_at=? WHERE id=?",[String(e.message).slice(0,300),now(),id]);});throw Object.assign(Error('Casino nuk e pranoi transferimin: '+e.message),{status:502});}
-    await sweep(id);throw Object.assign(Error('Lidhja me casino dështoi. Balanca rikthehet automatikisht.'),{status:502});
+    if(e.definite){tx(()=>{credit(userId,s.amount_cents,'casino_in',id,`Casino: transferimi u refuzua (#${id})`);run("UPDATE casino_sessions SET status='failed',returned_cents=amount_cents,error=?,closed_at=? WHERE id=?",[String(e.message).slice(0,300),now(),id]);});
+     // The provider's club has no credit to give: the operator must top it up, so the center is told.
+     if(/not enough credit/i.test(e.message)){alert('casino:club-credit','casino_club_credit','Club-i i casino-s nuk ka kredit',{sessionId:id,userId,amount:s.amount_cents/100,clubId:cfg.clubId,error:e.message});throw Object.assign(Error(label+' nuk është i disponueshëm për momentin. Balanca juaj u rikthye; provoni përsëri më vonë.'),{status:503});}
+     throw Object.assign(Error(label+' nuk e pranoi transferimin: '+e.message),{status:502});}
+    await sweep(id);throw Object.assign(Error('Lidhja me '+word+' dështoi. Balanca rikthehet automatikisht.'),{status:502});
    }
    try{
     const creditNow=await providerCredit(jwt),factor=creditNow/s.amount_cents;
