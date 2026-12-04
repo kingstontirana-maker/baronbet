@@ -1490,11 +1490,33 @@ async function openCasino({fromHash=false,product='casino'}={}){
  if($('casinoFrame'))return;
  const sequence=++casinoSequence;$('content').innerHTML='<div class="sports-loading">Duke ngarkuar '+(product==='poker'?'poker-in':'lojërat')+'…</div>';
  try{if(!casinoGames[product])casinoGames[product]=(await controlFetch(casinoApi('/games'))).games||[];if(sequence!==casinoSequence||mode!=='casino'||casinoProduct!==product)return;renderCasinoLobby();
-  // Poker with a single table room opens it directly.
-  const only=product==='poker'&&casinoGames.poker.length===1&&document.querySelector('[data-casino-game]');if(only)only.click();}
+  if(product==='poker')schedulePokerRefresh();}
  catch(e){if(sequence===casinoSequence&&mode==='casino'){$('content').innerHTML='<div class="emptySlip">'+esc(e.message)+' <button id="retryCasino">Provo përsëri</button></div>';$('retryCasino').onclick=()=>openCasino({fromHash:true,product});}}
 }
+// Monaco Poker tables, with their game, blinds, buy-in range and seats; refreshed while the list is open.
+let pokerRefresh=null;
+function schedulePokerRefresh(){
+ clearTimeout(pokerRefresh);
+ pokerRefresh=setTimeout(async()=>{
+  if(mode!=='casino'||casinoProduct!=='poker'||$('casinoFrame')||!$('pokerTables'))return;
+  try{casinoGames.poker=(await controlFetch('/api/poker/games')).games||[];if(mode==='casino'&&casinoProduct==='poker'&&!$('casinoFrame')&&$('pokerTables'))drawPokerTables();}catch(_){}
+  schedulePokerRefresh();
+ },15000);
+}
+const pokerMoney=v=>v==null?'—':'€'+(Number.isInteger(Number(v))?Number(v):Number(v).toFixed(2));
+function drawPokerTables(){
+ const q=($('casinoSearch')?.value||'').trim().toLowerCase();
+ const rows=(casinoGames.poker||[]).filter(t=>!q||t.name.toLowerCase().includes(q)||String(t.game||'').toLowerCase().includes(q)).sort((a,b)=>(Number(b.players)||0)-(Number(a.players)||0)||(Number(a.bigBlind)||0)-(Number(b.bigBlind)||0));
+ $('pokerTables').innerHTML=rows.length?rows.map(t=>{const seats=Number(t.seats)||0,players=Number(t.players)||0,full=seats>0&&players>=seats;
+  return `<button type="button" class="casino-tile poker-table${full?' full':''}" data-casino-game="${t.id}"><span class="poker-table-name"><strong>${esc(t.name)}</strong><small>${esc(t.game||'Poker')}</small></span><span class="poker-cell" data-label="Blinds">${pokerMoney(t.smallBlind)} / ${pokerMoney(t.bigBlind)}</span><span class="poker-cell" data-label="Buy-in">${pokerMoney(t.minBuyIn)} – ${pokerMoney(t.maxBuyIn)}</span><span class="poker-cell poker-seats" data-label="Lojtarë"><i style="--fill:${seats?Math.round(players/seats*100):0}%"></i>${players}/${seats||'—'}</span><span class="poker-join">${full?'Plot':'Ulu'}</span></button>`;}).join(''):'<div class="emptySlip">Asnjë tavolinë nuk u gjet.</div>';
+ $('pokerTables').querySelectorAll('[data-casino-game]').forEach(b=>b.onclick=()=>launchCasinoGame(Number(b.dataset.casinoGame),b));
+}
+function renderPokerLobby(message=''){
+ $('content').innerHTML=`<section class="casino-lobby poker-lobby"><header class="create-account-header"><button type="button" id="casinoBack" aria-label="Kthehu">‹</button><strong>Poker</strong></header><div class="poker-brand"><img src="/assets/poker/monaco-poker.webp" alt="Monaco Poker" width="420" height="98"></div><div class="casino-toolbar"><input id="casinoSearch" type="search" placeholder="Kërko tavolinën…" autocomplete="off"><span>Luani me balancën e llogarisë suaj.</span></div><div id="casinoMsg" class="casino-msg" role="status">${esc(message)}</div><div class="poker-head" aria-hidden="true"><span>Tavolina</span><span>Blinds</span><span>Buy-in</span><span>Lojtarë</span><span></span></div><div id="pokerTables" class="poker-tables"></div></section>`;
+ $('casinoBack').onclick=openSportsHome;$('casinoSearch').oninput=drawPokerTables;drawPokerTables();
+}
 function renderCasinoLobby(message=''){
+ if(casinoProduct==='poker'){renderPokerLobby(message);schedulePokerRefresh();return;}
  const games=casinoGames[casinoProduct]||[];
  $('content').innerHTML=`<section class="casino-lobby"><header class="create-account-header"><button type="button" id="casinoBack" aria-label="Kthehu">‹</button><strong>${casinoProducts[casinoProduct].title}</strong></header><div class="casino-toolbar"><input id="casinoSearch" type="search" placeholder="Kërko lojën…" autocomplete="off"><span>Luani me balancën e llogarisë suaj.</span></div><div id="casinoMsg" class="casino-msg" role="status">${esc(message)}</div><div id="casinoGrid" class="casino-grid"></div></section>`;
  $('casinoBack').onclick=openSportsHome;

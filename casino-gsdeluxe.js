@@ -327,10 +327,13 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
   return {active:true,sessionId:s.id};
  }
  async function gameList(userId){
-  if(games&&Date.now()-games.at<10*60000)return games.rows;
+  // Poker tables change seats all the time, so their list is refreshed far more often.
+  if(games&&Date.now()-games.at<Number(config.listTtlMs??10*60000))return games.rows;
   const {jwt}=await login(userId),r=await client.call('gamelist',{jwt,best_game_count:12,best_game_period:30});
-  const base=r.baseURL||'';
-  games={at:Date.now(),rows:(r.gamelist||[]).map(g=>({id:Number(g.ID),name:String(g.Name),platform:String(g.Platform||''),icon:g.GameIconUrl?base+g.GameIconUrl:''})).filter(g=>Number.isSafeInteger(g.id)),best:(r.best_games||[]).map(Number)};
+  const base=r.baseURL||'',num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
+  // Poker tables also carry their game, blinds, buy-in range and seats.
+  const table=g=>g.SmallBlind==null&&g.BigBlind==null?{}:{game:String(g.Game||''),smallBlind:num(g.SmallBlind),bigBlind:num(g.BigBlind),minBuyIn:num(g.MinBuyIn),maxBuyIn:num(g.MaxBuyIn),players:num(g.Players),seats:num(g.Seats)};
+  games={at:Date.now(),rows:(r.gamelist||[]).map(g=>({id:Number(g.ID),name:String(g.Name),platform:String(g.Platform||''),icon:g.GameIconUrl?base+g.GameIconUrl:'',...table(g)})).filter(g=>Number.isSafeInteger(g.id)),best:(r.best_games||[]).map(Number)};
   return games.rows;
  }
  // Background sweeper: unfinished transfers and players who left without pressing exit.
