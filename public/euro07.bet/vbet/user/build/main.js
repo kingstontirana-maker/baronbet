@@ -64,6 +64,12 @@ function findLiveGame(id){const key=String(id??'');return cache.find(x=>String(x
 function setHashForMode(m){const target=m==='live'?'#/InPlay':m==='mybets'?'#/MyBets':'#/';if(location.hash!==target)history.pushState({mode:m},'',target)}
 function setHashForLiveMatch(game){const id=liveGameId(game);if(!/^\d+$/.test(id))return;const target=`#/livematch/${id}?sportId=${sportIdForGame(game)}`;if(location.hash!==target)history.pushState({mode:'livematch',gameId:id},'',target)}
 function parseLiveMatchHash(){const m=String(location.hash||'').match(/^#\/livematch\/(\d+)(?:\?sportId=(\d+))?\/?$/i);return m?{gameId:m[1],sportId:m[2]||'1'}:null}
+// Casino and Poker state, declared before the first route runs (a page opened at #/Casino or #/Poker).
+const casinoProducts={casino:{title:'Casino',hash:'#/Casino'},poker:{title:'Poker',hash:'#/Poker'}};
+let casinoGames={},casinoProduct='casino',casinoPing=null,casinoSequence=0;
+const casinoApi=path=>'/api/'+casinoProduct+path;
+const productFromHash=()=>/^#\/Poker\/?$/i.test(location.hash)?'poker':'casino';
+let pokerRefresh=null;
 function modeFromHash(){if(/^#\/AccountBalance\/?$/i.test(location.hash))return'finance';if(/^#\/(Casino|Poker)\/?$/i.test(location.hash))return'casino';if(parseLiveMatchHash())return'livematch';if(/^#\/MyBets\/?$/i.test(location.hash))return'mybets';return /^#\/InPlay\/?$/i.test(location.hash)?'live':'home'}
 function sportIcon(sport,fallback){
   const icon=({soccer:['Soccer','⚽'],1:['Soccer','⚽'],basketball:['Basketball','🏀'],2:['Basketball','🏀']})[String(sport)];
@@ -1472,10 +1478,6 @@ async function renderHierarchyDirectory(data){
 // Casino (GSDeluxe slots) and Poker (klorpoker). The server owns the wallet (seamless callbacks,
 // or a transfer that is swept back); the page only reports exit and keeps the session alive.
 // Both use the same lobby and game frame under /api/casino or /api/poker.
-const casinoProducts={casino:{title:'Casino',hash:'#/Casino'},poker:{title:'Poker',hash:'#/Poker'}};
-let casinoGames={},casinoProduct='casino',casinoPing=null,casinoSequence=0;
-const casinoApi=path=>'/api/'+casinoProduct+path;
-const productFromHash=()=>/^#\/Poker\/?$/i.test(location.hash)?'poker':'casino';
 async function openCasino({fromHash=false,product='casino'}={}){
  if(!casinoProducts[product])product='casino';
  // Leaving one product's game first returns its balance before the other is opened.
@@ -1494,7 +1496,6 @@ async function openCasino({fromHash=false,product='casino'}={}){
  catch(e){if(sequence===casinoSequence&&mode==='casino'){$('content').innerHTML='<div class="emptySlip">'+esc(e.message)+' <button id="retryCasino">Provo përsëri</button></div>';$('retryCasino').onclick=()=>openCasino({fromHash:true,product});}}
 }
 // Monaco Poker tables, with their game, blinds, buy-in range and seats; refreshed while the list is open.
-let pokerRefresh=null;
 function schedulePokerRefresh(){
  clearTimeout(pokerRefresh);
  pokerRefresh=setTimeout(async()=>{
@@ -1529,19 +1530,40 @@ async function launchCasinoGame(gameId,button){
  if(document.querySelector('.casino-tile[disabled]'))return;
  document.querySelectorAll('.casino-tile').forEach(b=>b.disabled=true);button.classList.add('loading');$('casinoMsg').textContent='Duke hapur lojën…';
  try{
-  const box=$('content'),width=Math.round(Math.max(320,box.clientWidth)),height=Math.round(Math.max(360,window.innerHeight-150));
+  // Poker fills the whole screen; slots sit in the page under its header.
+  const poker=casinoProduct==='poker',box=$('content'),width=Math.round(poker?window.innerWidth:Math.max(320,box.clientWidth)),height=Math.round(poker?window.innerHeight:Math.max(360,window.innerHeight-150));
   const d=await controlFetch(casinoApi('/launch'),{method:'POST',body:JSON.stringify({gameId,width,height})});
   if(mode!=='casino'){exitCasinoGame();return;}
+  if(poker)openPokerLayer(d);else{
   $('content').innerHTML=`<section class="casino-play"><header class="create-account-header"><button type="button" id="casinoExit" aria-label="Dil nga loja">‹</button><strong>${esc(d.game||'Loja')}</strong><button type="button" id="casinoFull" class="casino-full" aria-label="Ekran i plotë">⛶</button></header><iframe id="casinoFrame" title="${esc(d.game||'Loja')}" src="${esc(d.frameUrl)}" ${d.external?'':'sandbox="allow-scripts allow-forms allow-popups allow-pointer-lock allow-orientation-lock"'} allow="fullscreen; autoplay; screen-wake-lock" allowfullscreen referrerpolicy="no-referrer" style="height:${height}px"></iframe></section>`;
   $('casinoExit').onclick=()=>exitCasinoGame().then(()=>{if(mode==='casino')renderCasinoLobby();});
   $('casinoFull').onclick=()=>$('casinoFrame').requestFullscreen?.().catch(()=>{});
+  }
   clearInterval(casinoPing);casinoPing=setInterval(()=>{controlFetch(casinoApi('/ping'),{method:'POST'}).catch(()=>{});scheduleWalletRefresh();},30000);
   scheduleWalletRefresh();
  }catch(e){if(mode==='casino'&&$('casinoMsg')){$('casinoMsg').textContent=e.message;document.querySelectorAll('.casino-tile').forEach(b=>{b.disabled=false;b.classList.remove('loading');});}scheduleWalletRefresh();}
 }
+// Monaco Poker runs as a full-screen layer over the page (its own × sends api_exit). The
+// browser's Back button closes it too, so a table that fails to load never traps the player.
+function openPokerLayer(d){
+ $('pokerLayer')?.remove();
+ const layer=document.createElement('div');layer.id='pokerLayer';layer.className='poker-layer';
+ layer.innerHTML=`<iframe id="casinoFrame" title="${esc(d.game||'Poker')}" src="${esc(d.frameUrl)}" ${d.external?'':'sandbox="allow-scripts allow-forms allow-popups allow-pointer-lock allow-orientation-lock"'} allow="fullscreen; screen-wake-lock; autoplay" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+ document.body.appendChild(layer);document.documentElement.classList.add('poker-open');
+ history.pushState({mode:'casino',pokerLayer:true},'',location.hash);
+ // The lobby under the layer is ready again for when the player comes back.
+ if($('casinoMsg'))$('casinoMsg').textContent='';document.querySelectorAll('.casino-tile').forEach(b=>{b.disabled=false;b.classList.remove('loading');});
+}
+function closePokerLayer(){
+ const layer=$('pokerLayer');if(!layer)return false;
+ layer.remove();document.documentElement.classList.remove('poker-open');
+ if(history.state?.pokerLayer)history.back();
+ return true;
+}
+window.addEventListener('popstate',()=>{if($('pokerLayer'))exitCasinoGame().then(()=>{if(mode==='casino')renderCasinoLobby();});});
 async function exitCasinoGame(){
  clearInterval(casinoPing);casinoPing=null;
- const frame=$('casinoFrame');if(!frame)return;frame.remove();
+ const frame=$('casinoFrame');if(!frame)return;frame.remove();closePokerLayer();
  try{await controlFetch(casinoApi('/exit'),{method:'POST'});}catch(_){/* The server sweeps idle sessions on its own. */}
  scheduleWalletRefresh();
 }

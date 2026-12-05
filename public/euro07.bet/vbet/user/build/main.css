@@ -993,3 +993,8 @@ body:not(.player-account) .shell{grid-template-columns:226px minmax(0,1fr)}
 .poker-join{justify-self:end;padding:7px 16px;border-radius:999px;background:var(--poker-gold);color:#17130a;font-weight:700;font-size:13px}
 .poker-table.full .poker-join{background:var(--surface-line);color:var(--surface-muted)}
 @media(max-width:700px){.poker-head{display:none}.poker-table{grid-template-columns:1fr auto;row-gap:8px}.poker-table-name{grid-column:1/-1}.poker-cell{grid-column:auto}.poker-cell::before{content:attr(data-label) ' ';color:var(--surface-muted);font-size:11px;display:block}.poker-join{grid-column:2;grid-row:1}}
+
+/* Monaco Poker opens over the whole page */
+.poker-layer{position:fixed;inset:0;z-index:2147483000;background:#000}
+.poker-layer iframe{display:block;width:100%;height:100%;border:0}
+html.poker-open,html.poker-open body{overflow:hidden}
