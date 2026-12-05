@@ -1049,3 +1049,20 @@ html.poker-open,html.poker-open body{overflow:hidden}
 @media(max-width:600px){.bb-tilt{left:6%;right:6%}.bb-field{top:32%}.bb-head{padding:6px 10px 8px}}
 @media(prefers-reduced-motion:reduce){.bb-crowd{animation:none}.bb-event:not([hidden]),.bb-stadium.bb-goal .bb-arena::after{animation:none}}
 @media(max-width:600px){.bb-event,.bb-event[data-side=home],.bb-event[data-side=away]{left:50%;right:auto;max-width:92%;transform:translate(-50%,-50%);white-space:nowrap}.bb-event:not([hidden]){animation:none}.bb-event-team,.bb-event-label{overflow:hidden;text-overflow:ellipsis}}
+
+/* Our pitch and ball: white ball over a team-coloured ring, the attacking half tinted. */
+.bb-own{position:absolute;inset:0;overflow:visible}
+.bb-pitch-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bb-zone{position:absolute;top:0;bottom:0;width:50%;opacity:0;transition:opacity .6s ease,left .6s ease;pointer-events:none}
+.bb-zone[data-side=home]{left:50%;opacity:1;background:linear-gradient(90deg,#1fae7a00,#1fae7a59 35%,#0b3a2799)}
+.bb-zone[data-side=away]{left:0;opacity:1;background:linear-gradient(270deg,#e0473f00,#e0473f59 35%,#4a140f99)}
+.bb-ball{position:absolute;left:50%;top:50%;width:0;height:0;transition:left 1.8s cubic-bezier(.45,.05,.3,1),top 1.8s cubic-bezier(.45,.05,.3,1);z-index:2}
+.bb-ball-ring{position:absolute;left:-12px;top:-5px;width:24px;height:10px;border-radius:50%;background:#e9eef0b3;box-shadow:0 0 6px #0006;transition:background .4s}
+.bb-ball[data-side=home] .bb-ball-ring{background:var(--bb-home)}.bb-ball[data-side=away] .bb-ball-ring{background:var(--bb-away)}
+.bb-ball-dot{position:absolute;left:-5px;top:-16px;width:10px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 40%,#d8dde0 75%,#9aa3a8);box-shadow:0 1px 2px #0008}
+.bb-ball.bb-hop .bb-ball-dot{animation:bbHop 1.8s ease-in-out}
+@keyframes bbHop{0%,100%{top:-16px}25%{top:-30px}50%{top:-16px}70%{top:-23px}85%{top:-16px}}
+.bb-provider-on .bb-own{display:none}.bb-stadium:not(.bb-provider-on) .bb-tilt .live-match-tracker{display:none}
+.bb-source{position:absolute;right:8px;bottom:6px;padding:3px 8px;border:1px solid #2a3a32;border-radius:5px;background:#111a15;color:#9fb3a8;font:600 11px/1.3 system-ui,sans-serif;cursor:pointer}
+.bb-source:hover{color:#fff;border-color:#3be3b0}
+@media(prefers-reduced-motion:reduce){.bb-ball{transition:none}.bb-ball.bb-hop .bb-ball-dot{animation:none}}

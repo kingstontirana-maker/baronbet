@@ -212,6 +212,12 @@ let displayedLiveDetailId=null,liveMarketCategory='Kryesore';
 // Live stadium: scoreboard and clock on top, the live pitch in perspective between the
 // stands and our advertising boards, and the latest match event underneath.
 const stadiumBrand=()=>/escobet/i.test(location.hostname)?'ESCOBET':'BARONBET';
+const STADIUM_PITCH='<svg class="bb-pitch-svg" viewBox="0 0 200 90" preserveAspectRatio="none" aria-hidden="true">'
+ +Array.from({length:10},(_,i)=>'<rect x="'+i*20+'" y="0" width="20" height="90" fill="'+(i%2?'#2f8f3a':'#35a043')+'"/>').join('')
+ +'<g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width=".7"><rect x="2" y="2" width="196" height="86"/><path d="M100 2v86"/><circle cx="100" cy="45" r="11"/>'
+ +'<rect x="2" y="21" width="28" height="48"/><rect x="2" y="33" width="10" height="24"/><path d="M30 37a11 11 0 0 1 0 16"/>'
+ +'<rect x="170" y="21" width="28" height="48"/><rect x="188" y="33" width="10" height="24"/><path d="M170 37a11 11 0 0 0 0 16"/></g>'
+ +'<g fill="#fff"><circle cx="100" cy="45" r=".9"/><circle cx="21" cy="45" r=".7"/><circle cx="179" cy="45" r=".7"/></g></svg>';
 function stadiumHtml(game,frame){
   const brand=stadiumBrand(),boards=n=>Array.from({length:n},()=>'<span>'+brand+'</span>').join('');
   return '<div class="live-tracker-wrap football-pitch-only bb-stadium" data-stadium-game="'+esc(game.id)+'">'
@@ -220,8 +226,9 @@ function stadiumHtml(game,frame){
    +'<div class="bb-clock live-pitch-status"><strong></strong></div>'
    +'<div class="bb-field"><div class="bb-tilt">'
    +'<div class="bb-board bb-board-top" aria-hidden="true">'+boards(10)+'</div><div class="bb-board bb-board-left" aria-hidden="true">'+boards(3)+'</div><div class="bb-board bb-board-right" aria-hidden="true">'+boards(3)+'</div>'
-   +frame+'<i class="bb-net bb-net-left" aria-hidden="true"></i><i class="bb-net bb-net-right" aria-hidden="true"></i></div></div></div>'
-   +'<div class="bb-event-row"><div class="bb-event" hidden><span class="bb-event-team"></span><strong class="bb-event-label"></strong><i></i></div></div></div>';
+   +'<div class="bb-own">'+STADIUM_PITCH+'<i class="bb-zone"></i><span class="bb-ball"><i class="bb-ball-ring"></i><i class="bb-ball-dot"></i></span></div>'
+   +'<template class="bb-provider">'+frame+'</template><i class="bb-net bb-net-left" aria-hidden="true"></i><i class="bb-net bb-net-right" aria-hidden="true"></i></div></div></div>'
+   +'<div class="bb-event-row"><div class="bb-event" hidden><span class="bb-event-team"></span><strong class="bb-event-label"></strong><i></i></div><button type="button" class="bb-source" data-stadium-source>Fusha e furnizuesit</button></div></div>';
 }
 // Latest goal, corner or yellow card from the match timeline ("type,team,count,id,period,minute;…").
 const STADIUM_EVENTS={1:'GOL!',2:'Korner',4:'Karton i verdhë'};
@@ -233,19 +240,50 @@ function stadiumEvent(groups){
    if(p[0]==='40'&&last&&last.type==='1'&&p[1]===last.team)last.player=p[5];}
   return last;
 }
+// The live panel is redrawn on refresh, so the ball's state is kept per match, outside the page.
+const stadiumBalls=new Map();
+function stadiumBall(box){
+  const id=box.dataset.stadiumGame;let st=stadiumBalls.get(id);
+  if(!st){st={x:50,y:50,side:'',until:0,lastEvent:null};stadiumBalls.set(id,st);}
+  const draw=(hop)=>{const ball=box.querySelector('.bb-ball'),zone=box.querySelector('.bb-zone');if(!ball)return;
+    ball.style.left=st.x+'%';ball.style.top=st.y+'%';ball.dataset.side=st.side;if(zone)zone.dataset.side=st.side;
+    if(hop){ball.classList.remove('bb-hop');void ball.offsetWidth;ball.classList.add('bb-hop');}};
+  st.move=(x,y,side)=>{st.x=x;st.y=y;st.side=side||'';const cur=document.querySelector('.bb-stadium[data-stadium-game="'+CSS.escape(id)+'"]');if(cur){box=cur;draw(true);}};
+  st.event=ev=>{const home=ev.team==='1',side=home?'home':'away',at=x=>home?x:100-x,r=(p,q)=>p+Math.random()*(q-p);
+    if(ev.type==='1')st.move(at(100),50,side);
+    else if(ev.type==='2')st.move(at(98),Math.random()<.5?3:97,side);
+    else if(ev.type==='4')st.move(at(r(30,60)),r(25,75),'');
+    else st.move(50,50,'');
+    st.until=Date.now()+9000;};
+  draw(false);return st;
+}
+// One timer moves the ball of the match on screen through midfield between events.
+setInterval(()=>{if(document.hidden)return;const box=document.querySelector('.bb-stadium:not(.bb-provider-on)');if(!box)return;
+  const st=stadiumBall(box);if(Date.now()<st.until)return;const r=(p,q)=>p+Math.random()*(q-p);st.move(r(38,62),r(24,76),'');},2200);
+// The provider's pitch on request, remembered per match across redraws.
+const stadiumProvider=new Set();
+function stadiumSource(box,on){
+  const tilt=box.querySelector('.bb-tilt'),tpl=box.querySelector('template.bb-provider'),btn=box.querySelector('[data-stadium-source]');if(!tilt)return;
+  box.classList.toggle('bb-provider-on',on);if(btn)btn.textContent=on?'Fusha jonë':'Fusha e furnizuesit';
+  if(on&&tpl&&!tilt.querySelector('.live-match-tracker')){tpl.insertAdjacentHTML('afterend',tpl.innerHTML);sizeLivePitch();}
+}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-stadium-source]'),box=b?.closest('.bb-stadium');if(!box)return;
+  const id=box.dataset.stadiumGame,on=!stadiumProvider.has(id);on?stadiumProvider.add(id):stadiumProvider.delete(id);stadiumSource(box,on);});
 function updateStadium(game,groups){
   const box=document.querySelector('.bb-stadium[data-stadium-game="'+CSS.escape(String(game.id))+'"]');if(!box)return;
+  if(stadiumProvider.has(box.dataset.stadiumGame)&&!box.classList.contains('bb-provider-on'))stadiumSource(box,true);
   const [h,a]=String(game.result||'0-0').split('-');
   const set=(sel,v)=>{const el=box.querySelector(sel);if(el&&el.textContent!==v)el.textContent=v;};
   set('.bb-home',game.home_team||'');set('.bb-away',game.away_team||'');set('.bb-home-score',h||'0');set('.bb-away-score',a||'0');
   set('.bb-clock strong',getLiveClock(game)||String(game.current_minute||''));
   const ev=stadiumEvent(groups),banner=box.querySelector('.bb-event');if(!banner)return;
-  if(!ev){banner.hidden=true;return;}
+  if(!ev){banner.hidden=true;stadiumBall(box);return;}
   banner.hidden=false;banner.dataset.side=ev.team==='1'?'home':'away';banner.dataset.kind=ev.type;
   set('.bb-event-team',(ev.team==='1'?game.home_team:game.away_team)||'');
   set('.bb-event-label',STADIUM_EVENTS[ev.type]+(ev.player?' '+ev.player:'')+' · '+ev.minute);
   // A new goal flashes once.
-  if(box.dataset.lastEvent!==ev.id){if(box.dataset.lastEvent&&ev.type==='1'){box.classList.remove('bb-goal');void box.offsetWidth;box.classList.add('bb-goal');}box.dataset.lastEvent=ev.id;}
+  const ball=stadiumBall(box);
+  if(ball.lastEvent!==ev.id){if(ball.lastEvent){ball.event(ev);if(ev.type==='1'){box.classList.remove('bb-goal');void box.offsetWidth;box.classList.add('bb-goal');}}ball.lastEvent=ev.id;}
 }
 function liveTrackerHtml(game){
   const id=String(game.id||'');
