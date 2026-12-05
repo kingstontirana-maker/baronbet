@@ -209,13 +209,46 @@ function refreshDetailSlipState(groups,gameId){
 }
 function marketOrderValue(v){return v==null||v===''?9999999:Number(v)||9999999}
 let displayedLiveDetailId=null,liveMarketCategory='Kryesore';
+// Live stadium: scoreboard and clock on top, the live pitch in perspective between the
+// stands and our advertising boards, and the latest match event underneath.
+const stadiumBrand=()=>/escobet/i.test(location.hostname)?'ESCOBET':'BARONBET';
+function stadiumHtml(game,frame){
+  const boards=Array.from({length:5},()=>'<span>'+stadiumBrand()+'</span>').join('');
+  return '<div class="live-tracker-wrap football-pitch-only bb-stadium" data-stadium-game="'+esc(game.id)+'"><div class="bb-stands" aria-hidden="true"></div><div class="bb-scoreboard"><span class="bb-team bb-home"></span><span class="bb-score"><b class="bb-home-score"></b><b class="bb-away-score"></b></span><span class="bb-team bb-away"></span></div><div class="bb-clock live-pitch-status"><strong></strong></div><div class="bb-boards" aria-hidden="true">'+boards+'</div><div class="bb-pitch"><div class="bb-tilt">'+frame+'</div></div><div class="bb-event" hidden><i></i><span class="bb-event-team"></span><strong class="bb-event-label"></strong></div></div>';
+}
+// Latest goal, corner or yellow card from the match timeline ("type,team,count,id,period,minute;…").
+const STADIUM_EVENTS={1:'GOL!',2:'Korner',4:'Karton i verdhë'};
+function stadiumEvent(groups){
+  const raw=(groups||[]).flat().find(r=>r&&r.result_list)?.result_list;if(!raw)return null;
+  const parts=String(raw).split(';').map(x=>x.split(',')).filter(p=>p.length>=6);
+  let last=null;
+  for(const p of parts){if(STADIUM_EVENTS[p[0]]&&(p[1]==='1'||p[1]==='2'))last={type:p[0],team:p[1],minute:p[5],id:p[3]};
+   if(p[0]==='40'&&last&&last.type==='1'&&p[1]===last.team)last.player=p[5];}
+  return last;
+}
+function updateStadium(game,groups){
+  const box=document.querySelector('.bb-stadium[data-stadium-game="'+CSS.escape(String(game.id))+'"]');if(!box)return;
+  const [h,a]=String(game.result||'0-0').split('-');
+  const set=(sel,v)=>{const el=box.querySelector(sel);if(el&&el.textContent!==v)el.textContent=v;};
+  set('.bb-home',game.home_team||'');set('.bb-away',game.away_team||'');set('.bb-home-score',h||'0');set('.bb-away-score',a||'0');
+  set('.bb-clock strong',getLiveClock(game)||String(game.current_minute||''));
+  const ev=stadiumEvent(groups),banner=box.querySelector('.bb-event');if(!banner)return;
+  if(!ev){banner.hidden=true;return;}
+  banner.hidden=false;banner.dataset.side=ev.team==='1'?'home':'away';banner.dataset.kind=ev.type;
+  set('.bb-event-team',(ev.team==='1'?game.home_team:game.away_team)||'');
+  set('.bb-event-label',STADIUM_EVENTS[ev.type]+(ev.player?' '+ev.player:'')+' · '+ev.minute);
+  // A new goal flashes once.
+  if(box.dataset.lastEvent!==ev.id){if(box.dataset.lastEvent&&ev.type==='1'){box.classList.remove('bb-goal');void box.offsetWidth;box.classList.add('bb-goal');}box.dataset.lastEvent=ev.id;}
+}
 function liveTrackerHtml(game){
   const id=String(game.id||'');
   const sport=String(game.sport_id||liveMatchSportId||'1');
   const page=({'1':'a','2':'c','5':'b'})[sport];
   if(!page||!/^\d+$/.test(id))return '<div class="live-tracker-unavailable">Vizualizimi live nuk është i disponueshëm për këtë ndeshje.</div>';
   const src='https://euro07.bet/betting_p2p/'+page+'.html?id='+encodeURIComponent(id)+'&lng=en';
-  return '<div class="live-tracker-wrap'+(sport==='1'?' football-pitch-only':'')+'"><iframe class="live-match-tracker" data-game-id="'+id+'" src="'+src+'" title="Ecuria live e ndeshjes" scrolling="no" sandbox="allow-scripts allow-same-origin" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="live-tracker-link" href="'+src+'" target="_blank" rel="noopener noreferrer">Hap fushën live ↗</a></div>';
+  const frame='<iframe class="live-match-tracker" data-game-id="'+id+'" src="'+src+'" title="Ecuria live e ndeshjes" scrolling="no" sandbox="allow-scripts allow-same-origin" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+  if(sport==='1')return stadiumHtml(game,frame);
+  return '<div class="live-tracker-wrap"><iframe class="live-match-tracker" data-game-id="'+id+'" src="'+src+'" title="Ecuria live e ndeshjes" scrolling="no" sandbox="allow-scripts allow-same-origin" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="live-tracker-link" href="'+src+'" target="_blank" rel="noopener noreferrer">Hap fushën live ↗</a></div>';
 }
 function liveMediaHtml(game,groups){
   const hasTV=!!(groups.flat().some(row=>/^\d+$/.test(String(row.stream_id||''))));
@@ -350,13 +383,15 @@ function renderLiveMarketPanel(game, groups, loading=false, error=''){
       if(old&&next&&!old.isEqualNode(next))old.replaceWith(next);
     }
   }else target.innerHTML=panelHtml;
+  if(!game.isPrematch)updateStadium(game,cleanGroups);
   bindLiveDetail();
 }
 let pitchResizeObserver=null;
 function sizeLivePitch(){
   if(pitchResizeObserver)pitchResizeObserver.disconnect();
   const wrap=document.querySelector('.football-pitch-only');if(!wrap)return;
-  const resize=()=>wrap.style.setProperty('--pitch-scale',String(wrap.clientWidth/200));
+  const box=wrap.querySelector('.bb-tilt')||wrap;
+  const resize=()=>wrap.style.setProperty('--pitch-scale',String(box.clientWidth/200));
   resize();pitchResizeObserver=new ResizeObserver(resize);pitchResizeObserver.observe(wrap);
 }
 function bindLiveDetail(){

@@ -998,3 +998,29 @@ body:not(.player-account) .shell{grid-template-columns:226px minmax(0,1fr)}
 .poker-layer{position:fixed;inset:0;z-index:2147483000;background:#000}
 .poker-layer iframe{display:block;width:100%;height:100%;border:0}
 html.poker-open,html.poker-open body{overflow:hidden}
+
+/* Live stadium around the football pitch */
+.live-tracker-wrap.bb-stadium{position:relative;aspect-ratio:16/10;overflow:hidden;border-radius:12px;background:radial-gradient(120% 70% at 50% 0,#2b4a3a 0,#0f1d17 58%,#07100c 100%);box-shadow:0 0 0 1px #2c4a3a,0 10px 28px #0005;isolation:isolate}
+.bb-stands{position:absolute;inset:0 0 52% 0;background:radial-gradient(circle at 20% 30%,#ffffff14 0 1px,transparent 2px) 0 0/9px 7px,radial-gradient(circle at 70% 60%,#ffd6a00f 0 1px,transparent 2px) 3px 2px/11px 8px,linear-gradient(180deg,#0a130f 0,#1b3328 70%,#244636 100%);opacity:.9}
+.bb-stands::after{content:'';position:absolute;left:8%;right:8%;top:6%;height:30%;background:radial-gradient(ellipse at 50% 0,#fff5 0,transparent 70%);filter:blur(10px)}
+.bb-scoreboard{position:absolute;z-index:3;top:4%;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;width:min(92%,560px);padding:6px 10px;border-radius:9px;background:linear-gradient(180deg,#0b1511e6,#13241ce6);box-shadow:0 0 0 1px #3a5a49,0 6px 16px #0006;color:#fff;font-weight:700;font-size:clamp(11px,2.2vw,15px)}
+.bb-team{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bb-home{text-align:right}.bb-away{text-align:left}
+.bb-score{display:flex;gap:4px}.bb-score b{min-width:1.7em;padding:2px 6px;border-radius:5px;text-align:center;background:#00b78b;color:#04150f;font-size:1.1em}.bb-score b+b{background:#f2b632}
+.bb-clock{position:absolute;z-index:3;top:calc(4% + 2.6em);left:50%;transform:translateX(-50%);padding:2px 9px;border-radius:5px;background:#05100bd9;box-shadow:0 0 0 1px #2f5242;color:#5ff2c4;font:700 clamp(10px,2vw,13px)/1.5 ui-monospace,Consolas,monospace;font-size:clamp(10px,2vw,13px)}
+.bb-clock strong{font-weight:700}
+.bb-boards{position:absolute;z-index:1;left:4%;right:4%;top:37%;height:6%;display:flex;gap:2px;overflow:hidden;transform:perspective(600px) rotateX(18deg);transform-origin:50% 100%}
+.bb-boards span{flex:1;display:grid;place-items:center;background:linear-gradient(180deg,#0f3d2c,#0a2a1f);color:#7cf5cd;font:800 clamp(6px,1.25vw,10px)/1 system-ui,sans-serif;letter-spacing:.12em;box-shadow:inset 0 0 0 1px #1f6a4d}
+.bb-pitch{position:absolute;z-index:2;left:0;right:0;top:43%;bottom:0;perspective:min(900px,160vw);perspective-origin:50% -40%}
+.bb-tilt{position:absolute;left:7%;right:7%;top:0;aspect-ratio:20/9;transform:rotateX(34deg);transform-origin:50% 0;overflow:hidden;border-radius:4px;box-shadow:0 18px 30px #0007,0 0 0 2px #ffffff22}
+.bb-stadium .bb-tilt .live-match-tracker{position:absolute;left:0;top:0;width:200px;height:90px;transform-origin:top left;transform:scale(var(--pitch-scale,1));pointer-events:none}
+.bb-event{position:absolute;z-index:3;left:3%;bottom:4%;display:grid;grid-template-columns:4px auto;column-gap:8px;padding:6px 12px 6px 8px;border-radius:7px;background:#07110ddd;box-shadow:0 0 0 1px #2c4a3a;color:#fff;max-width:70%}
+.bb-event i{grid-row:span 2;border-radius:2px;background:#00b78b}.bb-event[data-side=away] i{background:#f2b632}
+.bb-event-team{font-size:11px;color:#b9d3c6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bb-event-label{font-size:13px}
+.bb-event[data-kind="1"] .bb-event-label{color:#5ff2c4}.bb-event[data-kind="4"] .bb-event-label{color:#ffd54a}
+.bb-stadium.bb-goal::after{content:'GOL!';position:absolute;z-index:4;inset:0;display:grid;place-items:center;font:900 clamp(28px,8vw,64px)/1 system-ui,sans-serif;color:#fff;letter-spacing:.08em;text-shadow:0 0 24px #00f0bc;background:radial-gradient(circle,#00b78b55,transparent 65%);animation:bbGoal 2.6s ease forwards;pointer-events:none}
+@keyframes bbGoal{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.05)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.1)}}
+@media(max-width:600px){.live-tracker-wrap.bb-stadium{aspect-ratio:4/3}.bb-pitch{top:41%}.bb-tilt{left:3%;right:3%}.bb-boards{top:35%}}
+.bb-boards{gap:4px}.bb-boards span{letter-spacing:.22em;font-size:clamp(6px,1.1vw,9px)}
+.bb-tilt::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,#ffffff0d 0 10%,#0000000d 10% 20%),linear-gradient(180deg,#00000038,#0000 35%,#ffffff12 100%)}
+.bb-stands{background:radial-gradient(circle at 20% 30%,#ffffff1c 0 1px,transparent 2px) 0 0/8px 6px,radial-gradient(circle at 70% 60%,#00f0bc14 0 1px,transparent 2px) 3px 2px/10px 7px,radial-gradient(circle at 40% 80%,#ffd6a014 0 1px,transparent 2px) 5px 4px/13px 9px,linear-gradient(180deg,#08110d 0,#173026 70%,#22432f 100%)}
+.bb-stadium::before{content:'';position:absolute;z-index:0;left:-10%;right:-10%;top:-20%;height:60%;background:radial-gradient(ellipse at 15% 0,#ffffff26,transparent 45%),radial-gradient(ellipse at 85% 0,#ffffff26,transparent 45%);pointer-events:none}
