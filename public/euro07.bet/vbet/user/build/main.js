@@ -213,8 +213,15 @@ let displayedLiveDetailId=null,liveMarketCategory='Kryesore';
 // stands and our advertising boards, and the latest match event underneath.
 const stadiumBrand=()=>/escobet/i.test(location.hostname)?'ESCOBET':'BARONBET';
 function stadiumHtml(game,frame){
-  const boards=Array.from({length:5},()=>'<span>'+stadiumBrand()+'</span>').join('');
-  return '<div class="live-tracker-wrap football-pitch-only bb-stadium" data-stadium-game="'+esc(game.id)+'"><div class="bb-stands" aria-hidden="true"></div><div class="bb-scoreboard"><span class="bb-team bb-home"></span><span class="bb-score"><b class="bb-home-score"></b><b class="bb-away-score"></b></span><span class="bb-team bb-away"></span></div><div class="bb-clock live-pitch-status"><strong></strong></div><div class="bb-boards" aria-hidden="true">'+boards+'</div><div class="bb-pitch"><div class="bb-tilt">'+frame+'</div></div><div class="bb-event" hidden><i></i><span class="bb-event-team"></span><strong class="bb-event-label"></strong></div></div>';
+  const brand=stadiumBrand(),boards=n=>Array.from({length:n},()=>'<span>'+brand+'</span>').join('');
+  return '<div class="live-tracker-wrap football-pitch-only bb-stadium" data-stadium-game="'+esc(game.id)+'">'
+   +'<div class="bb-head"><span class="bb-team bb-home"></span><span class="bb-score"><b class="bb-home-score"></b><b class="bb-away-score"></b><i class="bb-bar bb-bar-home"></i><i class="bb-bar bb-bar-away"></i></span><span class="bb-team bb-away"></span></div>'
+   +'<div class="bb-arena"><div class="bb-stands" aria-hidden="true"><i class="bb-crowd bb-crowd-home"></i><i class="bb-crowd bb-crowd-away"></i><i class="bb-roof"></i></div>'
+   +'<div class="bb-clock live-pitch-status"><strong></strong></div>'
+   +'<div class="bb-field"><div class="bb-tilt">'
+   +'<div class="bb-board bb-board-top" aria-hidden="true">'+boards(10)+'</div><div class="bb-board bb-board-left" aria-hidden="true">'+boards(3)+'</div><div class="bb-board bb-board-right" aria-hidden="true">'+boards(3)+'</div>'
+   +frame+'<i class="bb-net bb-net-left" aria-hidden="true"></i><i class="bb-net bb-net-right" aria-hidden="true"></i></div></div></div>'
+   +'<div class="bb-event-row"><div class="bb-event" hidden><span class="bb-event-team"></span><strong class="bb-event-label"></strong><i></i></div></div></div>';
 }
 // Latest goal, corner or yellow card from the match timeline ("type,team,count,id,period,minute;…").
 const STADIUM_EVENTS={1:'GOL!',2:'Korner',4:'Karton i verdhë'};
