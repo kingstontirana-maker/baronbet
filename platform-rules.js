@@ -1,7 +1,7 @@
 'use strict';
 // Centre-wide rules for what a ticket may contain and how long it may wait for an operator.
 const {marketKey}=require('./competition-control');
-function defaults(){return {pendingTimeoutMinutes:0,minSelections:1,maxSelections:20,minSelectionOdd:null,minTotalOdds:null,maxTotalOdds:null,sameEvent:'review',liveWithPrematch:'allow',forbiddenPairs:[]};}
+function defaults(){return {pendingTimeoutMinutes:0,minSelections:1,maxSelections:20,minSelectionOdd:null,minTotalOdds:null,maxTotalOdds:null,sameEvent:'review',liveWithPrematch:'allow',forbiddenPairs:[],marketGroups:[],forbiddenGroupPairs:[]};}
 function validate(input){
  const c={...defaults(),...(input&&typeof input==='object'?input:{})},fail=m=>{throw Error(m);};
  const int=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)fail(label+' duhet të jetë numër i plotë '+min+'-'+max+'.');return v;};
@@ -15,7 +15,9 @@ function validate(input){
   maxTotalOdds:odd(c.maxTotalOdds,'Koeficienti maksimal total'),
   sameEvent:['review','forbid'].includes(c.sameEvent)?c.sameEvent:fail('Rregulli për të njëjtën ndeshje është i pavlefshëm.'),
   liveWithPrematch:['allow','forbid'].includes(c.liveWithPrematch)?c.liveWithPrematch:fail('Rregulli live me prematch është i pavlefshëm.'),
-  forbiddenPairs:[]
+  forbiddenPairs:[],
+  marketGroups:[],
+  forbiddenGroupPairs:[]
  };
  if(out.minSelections>out.maxSelections)fail('Numri minimal i ndeshjeve nuk mund të jetë mbi maksimumin.');
  if(out.minTotalOdds!==null&&out.maxTotalOdds!==null&&out.minTotalOdds>out.maxTotalOdds)fail('Koeficienti minimal total nuk mund të jetë mbi maksimumin.');
@@ -25,6 +27,26 @@ function validate(input){
   if(!Array.isArray(pair)||pair.length!==2)fail('Çdo kombinim i ndaluar ka dy market-e.');
   const [a,b]=pair.map(marketKey).sort();if(!a||!b)fail('Zgjidh dy market-e për çdo kombinim të ndaluar.');
   const key=a+'\n'+b;if(!seen.has(key)){seen.add(key);out.forbiddenPairs.push([a,b]);}
+ }
+ // Market groups: named sets of markets. Two groups forbidden together work like a market pair:
+ // a market of one group may not be played with a market of the other in the same match.
+ if(!Array.isArray(c.marketGroups)||c.marketGroups.length>100)fail('Lista e grupimeve të market-eve është e pavlefshme.');
+ const ids=new Set(),names=new Set();
+ for(const g of c.marketGroups){
+  const id=String(g?.id||''),name=String(g?.name||'').trim();
+  if(!/^[a-z0-9-]{1,40}$/.test(id)||ids.has(id))fail('Grupimi i market-eve ka një ID të pavlefshme.');
+  if(!name||name.length>60)fail('Çdo grupim market-esh duhet të ketë emër (deri në 60 shkronja).');
+  if(names.has(name.toLowerCase()))fail('Grupimi "'+name+'" ekziston dy herë.');
+  const markets=[...new Set((Array.isArray(g.markets)?g.markets:[]).map(marketKey).filter(Boolean))];
+  if(!markets.length||markets.length>300)fail('Grupimi "'+name+'" duhet të ketë 1-300 market-e.');
+  ids.add(id);names.add(name.toLowerCase());out.marketGroups.push({id,name,markets});
+ }
+ if(!Array.isArray(c.forbiddenGroupPairs)||c.forbiddenGroupPairs.length>200)fail('Lista e grupimeve të ndaluara është e pavlefshme.');
+ const seenGroups=new Set();
+ for(const pair of c.forbiddenGroupPairs){
+  if(!Array.isArray(pair)||pair.length!==2)fail('Çdo kombinim grupimesh ka dy grupime.');
+  const [a,b]=pair.map(String).sort();if(!ids.has(a)||!ids.has(b))fail('Kombinimi i ndaluar përmend një grupim që nuk ekziston.');
+  const key=a+'\n'+b;if(!seenGroups.has(key)){seenGroups.add(key);out.forbiddenGroupPairs.push([a,b]);}
  }
  return out;
 }
@@ -40,6 +62,15 @@ function checkTicket(rules,selections,totalOdds){
  const byEvent=new Map();for(const s of selections){const id=String(s.gameId??s.game_id);if(!byEvent.has(id))byEvent.set(id,[]);byEvent.get(id).push(s);}
  if(rules.sameEvent==='forbid'&&[...byEvent.values()].some(list=>list.length>1))fail('Nuk lejohen dy zgjedhje nga e njëjta ndeshje.');
  if(rules.liveWithPrematch==='forbid'){const types=new Set(selections.map(s=>s.acceptanceType==='live'?'live':'prematch'));if(types.size>1)fail('Ndeshjet live nuk kombinohen me ndeshjet prematch.');}
+ if(rules.forbiddenGroupPairs?.length){
+  const groups=new Map(rules.marketGroups.map(g=>[g.id,{name:g.name,markets:new Set(g.markets)}]));
+  for(const list of byEvent.values()){if(list.length<2)continue;
+   const keys=list.map(s=>marketKey(s.market));
+   for(const [a,b] of rules.forbiddenGroupPairs){const A=groups.get(a),B=groups.get(b);if(!A||!B)continue;
+    for(let i=0;i<keys.length;i++)if(A.markets.has(keys[i]))for(let j=0;j<keys.length;j++)if(j!==i&&B.markets.has(keys[j]))
+     fail('Këto market-e nuk kombinohen në të njëjtën ndeshje: '+list[i].market+' ('+A.name+') + '+list[j].market+' ('+B.name+').');}
+  }
+ }
  if(rules.forbiddenPairs.length)for(const list of byEvent.values()){
   const keys=list.map(s=>marketKey(s.market));
   for(const [a,b] of rules.forbiddenPairs){const i=keys.indexOf(a),j=keys.lastIndexOf(b);if(i>=0&&j>=0&&(a!==b||keys.filter(k=>k===a).length>1))fail('Këto market-e nuk kombinohen në të njëjtën ndeshje: '+list[i].market+' + '+list[j].market+'.');}

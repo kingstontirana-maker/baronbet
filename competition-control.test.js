@@ -135,5 +135,13 @@ test('new tournaments are reported, listed without a group and placed into Cente
  assert.equal((await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'2'})).items.length,0);
  await call('POST /api/center/competition-groups/:id/tournaments',{id:g.id},{tournamentIds:['9']});
  assert.deepEqual((await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'})).items.map(t=>t.id),['5']);
+ // Deleting the group frees its tournaments and its rules.
+ run("INSERT INTO competition_rules(kind,id,blocked) VALUES('custom-group',?,1),('custom-group-market',?,1)",[g.id,g.id+'|gola']);
+ const freed=await call('DELETE /api/center/competition-groups/:id',{id:g.id});
+ assert.equal(freed.freed,2);
+ assert.deepEqual((await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'})).items.map(t=>t.id).sort(),['3','5','9']);
+ assert.equal(get("SELECT COUNT(*) n FROM competition_rules WHERE kind LIKE 'custom-group%'").n,0);
+ assert.equal(get("SELECT COUNT(*) n FROM competition_nodes WHERE kind='custom-group'").n,0);
+ await call('DELETE /api/center/competition-groups/:id',{id:g.id},{},{},404);
  db.close();
 });

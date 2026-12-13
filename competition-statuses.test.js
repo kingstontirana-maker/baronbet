@@ -112,3 +112,16 @@ test('centre ticket rules and the pending timeout',async()=>{
  assert.equal(get('SELECT reserved_balance FROM users WHERE id=4').reserved_balance,20,'the stake of the refused ticket is released');
  assert.deepEqual(platform.expirePending(),[]);
 });
+test('market groups forbidden together block their markets in the same match',()=>{
+ const leg=(game,odd,market='Rezultat Final')=>({gameId:game,odd,market,acceptanceType:'prematch'});
+ const rules=validate({sameEvent:'review',marketGroups:[{id:'goals',name:'Gola',markets:['Over/Under','Gola të dyja skuadrat']},{id:'result',name:'Rezultati',markets:['Rezultat Final','Shans i Dyfishtë']}],forbiddenGroupPairs:[['result','goals']]});
+ assert.deepEqual(rules.forbiddenGroupPairs,[['goals','result']]);
+ assert.throws(()=>checkTicket(rules,[leg(1,2,'Shans i Dyfishtë'),leg(1,1.8,'Over/Under')],3.6),/Shans i Dyfishtë \(Rezultati\) \+ Over\/Under \(Gola\)|Over\/Under \(Gola\) \+ Shans i Dyfishtë \(Rezultati\)/);
+ checkTicket(rules,[leg(1,2,'Shans i Dyfishtë'),leg(2,1.8,'Over/Under')],3.6); // different matches
+ checkTicket(rules,[leg(1,2,'Rezultat Final'),leg(1,1.5,'Shans i Dyfishtë')],3); // same group, not forbidden with itself
+ const self=validate({sameEvent:'review',marketGroups:[{id:'goals',name:'Gola',markets:['Over/Under','Gola të dyja skuadrat']}],forbiddenGroupPairs:[['goals','goals']]});
+ assert.throws(()=>checkTicket(self,[leg(1,2,'Over/Under'),leg(1,1.7,'Gola të dyja skuadrat')],3.4),/nuk kombinohen/);
+ checkTicket(self,[leg(1,2,'Over/Under')],2);
+ assert.throws(()=>validate({forbiddenGroupPairs:[['x','y']]}),/nuk ekziston/);
+ assert.throws(()=>validate({marketGroups:[{id:'a',name:'A',markets:[]}]}),/1-300/);
+});

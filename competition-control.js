@@ -379,6 +379,17 @@ function create({run,get,all,tx,now,proxy,onNewTournaments=()=>{},onTournamentsG
    for(const t of ids){const node=tournamentOfSport(t,group.parent_id);if(!node)throw Error('Turnamenti nuk i përket këtij sporti.');const taken=groupTakenBy(t);if(taken)throw Error('Turnamenti "'+node.name+'" është tashmë në grupin "'+taken.name+'".');}
    tx(()=>{for(const t of ids)run('INSERT INTO competition_group_members VALUES(?,?)',[group.id,t]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_members_added','competition',JSON.stringify({id:group.id,ids})]);});
    cache=null;onTournamentsGrouped(ids);res.json({ok:true});}catch(e){res.status(400).json({error:e.message});}});
+  // Deleting a Center group frees its tournaments (they return to the list without a group)
+  // and removes the group's own rules and market rules.
+  app.delete('/api/center/competition-groups/:id',auth,(req,res)=>{const id=String(req.params.id);
+   const group=get("SELECT * FROM competition_nodes WHERE kind='custom-group' AND id=?",[id]);if(!group)return res.status(404).json({error:'Grupi nuk u gjet.'});
+   const members=all('SELECT tournament_id FROM competition_group_members WHERE group_id=?',[id]).map(r=>String(r.tournament_id));
+   tx(()=>{run('DELETE FROM competition_group_members WHERE group_id=?',[id]);
+    run("DELETE FROM competition_rules WHERE (kind='custom-group' AND id=?) OR (kind='custom-group-market' AND substr(id,1,length(?)+1)=?||'|')",[id,id,id]);
+    run("DELETE FROM user_group_competition_rules WHERE (kind='custom-group' AND id=?) OR (kind='custom-group-market' AND substr(id,1,length(?)+1)=?||'|')",[id,id,id]);
+    run("DELETE FROM competition_nodes WHERE kind='custom-group' AND id=?",[id]);
+    run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_deleted','competition',JSON.stringify({id,name:group.name,tournaments:members})]);});
+   cache=null;res.json({ok:true,freed:members.length});});
   app.delete('/api/center/competition-groups/:id/tournaments/:tournament',auth,(req,res)=>{const group=String(req.params.id),t=String(req.params.tournament);
    if(!get('SELECT 1 x FROM competition_group_members WHERE group_id=? AND tournament_id=?',[group,t]))return res.status(404).json({error:'Turnamenti nuk është në këtë grup.'});
    tx(()=>{run('DELETE FROM competition_group_members WHERE group_id=? AND tournament_id=?',[group,t]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_member_removed','competition',JSON.stringify({id:group,tournament:t})]);});
