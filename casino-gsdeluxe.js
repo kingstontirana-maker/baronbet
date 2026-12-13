@@ -421,10 +421,12 @@ function bodyShape(raw,contentType){
  return {content_type:String(contentType||'').slice(0,80),length:text.length,starts:text.trim().slice(0,1).replace(/[^\[{<\w%-]/,'?'),fields:names.join(',')};
 }
 
-function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustProxy=false,frameHost='',frameAncestors='https:',envelopeKeys={},key='casino',label='Casino',missing=[]}){
+function mount(app,{casino,auth,centerAuth,jsonError,configured,enabled,trustProxy=false,frameHost='',frameAncestors='https:',envelopeKeys={},key='casino',label='Casino',missing=[],alert=()=>{}}){
  const base='/api/'+key,center='/api/center/'+key;
  const player=(req,res,next)=>auth(req,res,()=>req.user.role==='user'?next():jsonError(res,403,label+' është vetëm për lojtarët.'));
- const fail=(res,e)=>{if(!e.status)console.error(label+':',e.message);jsonError(res,e.status||502,e.status?e.message:label+' është përkohësisht e padisponueshme.');};
+ // The player sees a generic message; the Center gets the provider's own answer (e.g. a wrong
+ // key, an unknown club), which otherwise lives only in the server log.
+ const fail=(res,e)=>{if(!e.status){console.error(label+':',e.message);try{alert(key+':provider:'+String(e.code??'error'),key+'_provider_error',label+': furnizuesi ktheu gabim: '+String(e.message).slice(0,160),{error:String(e.message).slice(0,500),code:e.code??null,retryable:e.retryable??null});}catch(_){}}jsonError(res,e.status||502,e.status?e.message:label+' është përkohësisht e padisponueshme.');};
  const guard=(fn,launching=false)=>async(req,res)=>{if(!configured||(launching&&!enabled))return jsonError(res,503,label+' nuk është aktive.',{code:key.toUpperCase()+'_DISABLED'});try{await fn(req,res);}catch(e){fail(res,e);}};
  // Seamless wallet callbacks called by GSDeluxe. Always HTTP 200; errors travel in the body.
  if(key==='casino')app.post('/api/casino/gsd/:command(balance|changebalance)',express.text({type:()=>true,limit:'64kb'}),(req,res)=>{
