@@ -31,7 +31,7 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  for(const role of ['partner','admin','senior','manager','agent','user']){player=(await api('/api/accounts',root,'POST',{role,username:role+'_i',password:'Fixture-password!',parentId},201)).user;parentId=player.id;}
  await api(`/api/staff/${player.id}/credit`,root,'POST',{direction:'credit',amount:500});
  const operator=(await api('/api/accounts',root,'POST',{role:'operator',username:'operator_i',password:'Fixture-password!'},201)).user;
- await api('/api/center/accounts/'+operator.id+'/permissions',root,'PUT',{permissions:['bets.view','bets.accept','bets.settle']});
+ await api('/api/center/accounts/'+operator.id+'/permissions',root,'PUT',{permissions:['bets.view','bets.accept','bets.settle','bets.offer_odds']});
  const [user,op]=[await login('user_i'),await login('operator_i')];
  const leg=id=>({gameId:String(id),coefId:id+'01',marketId:'1',selection:'Home',odd:odds[id]});
  const place=(ids,stake=10)=>api('/api/bets',user,'POST',{stake,selections:ids.map(leg)});
@@ -51,6 +51,17 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
   odds[100]=2;
  });
 
+ await t.test('a player accepting the Center offer accepts the ticket without a second review',async()=>{
+  const {betId}=await place([104]);
+  const before=await balance();
+  const sel=(await ticket(betId)).selections[0];
+  await api(`/api/operator/tickets/${betId}/offer`,op,'POST',{offers:[{id:sel.id,odd:2.5}]});
+  const out=await api(`/api/my-bets/${betId}/offer-response`,user,'POST',{accept:true});
+  assert.equal(out.status,'accepted');
+  const b=await ticket(betId);assert.equal(b.status,'accepted');assert.equal(b.total_odds,2.5);assert.equal(b.potential_win,25);
+  assert.equal(await balance(),before-10,'the stake is taken once, at acceptance');
+  assert.equal((await api('/api/operator/tickets?status=pending',op)).tickets.some(x=>x.id===betId),false,'nothing left for the Center');
+ });
  await t.test('settled payout equals the potential win shown on the ticket',async()=>{
   const {betId,potentialWin,totalOdds}=await place([101,102,103]);
   assert.deepEqual([totalOdds,potentialWin],[4.06,40.6]); // 1.55 x 1.37 x 1.91 = 4.0558...
