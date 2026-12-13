@@ -889,7 +889,8 @@ async function start(){
   const casinoConfigured=['GSD_TOKEN_NAME','GSD_TOKEN_VALUE','GSD_API_HASH_KEY','GSD_CLUB_ID'].every(k=>env[k]);
   const casino=gsd.createCasino({run,get,all,tx,now,alert:reportAnomaly,
     client:gsd.createClient({url:env.GSD_API_URL||'https://api.gsdeluxe.com/api.php',tokenName:env.GSD_TOKEN_NAME,tokenValue:env.GSD_TOKEN_VALUE,hashKey:env.GSD_API_HASH_KEY,monitor:(d,m,a)=>apiMonitor.begin(d,m,a)}),
-    config:{mode:casinoMode,clubId:env.GSD_CLUB_ID,loginPrefix:env.GSD_LOGIN_PREFIX,balanceDenomination:env.GSD_BALANCE_DENOMINATION,gameDenomination:env.GSD_GAME_DENOMINATION,currency:'EUR',
+    // The provider an account belongs to: GSDeluxe keeps its historical name, any other API its host.
+    config:{provider:(h=>h==='api.gsdeluxe.com'?'gsdeluxe':h)(new URL(env.GSD_API_URL||'https://api.gsdeluxe.com/api.php').host),mode:casinoMode,clubId:env.GSD_CLUB_ID,loginPrefix:env.GSD_LOGIN_PREFIX,balanceDenomination:env.GSD_BALANCE_DENOMINATION,gameDenomination:env.GSD_GAME_DENOMINATION,currency:'EUR',
       frameOrigin:env.GSD_FRAME_ORIGIN,callbackSecret:env.GSD_CALLBACK_SECRET,fallbackSecrets:{GSD_API_HASH_KEY:env.GSD_API_HASH_KEY,GSD_TOKEN_VALUE:env.GSD_TOKEN_VALUE},callbackIps:env.GSD_CALLBACK_IPS,isActive:id=>access.active(id),persist:saveDb,journalFile:path.resolve(DB_FILE)+'.casino-journal'}});
   gsd.mount(app,{casino,auth,centerAuth,jsonError,configured:casinoConfigured,enabled:env.GSD_ENABLED!=='false',trustProxy:env.GSD_TRUST_PROXY==='true',frameHost:casinoFrameHost,frameAncestors:env.GSD_FRAME_ANCESTORS||'https:',envelopeKeys:{tokenValue:env.GSD_TOKEN_VALUE,hashKey:env.GSD_API_HASH_KEY},alert:reportAnomaly});
   if(casinoConfigured){let sweeping=false;setInterval(()=>{if(sweeping)return;sweeping=true;casino.tick().finally(()=>{sweeping=false;});},30000).unref();}

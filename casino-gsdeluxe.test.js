@@ -303,3 +303,29 @@ test('callback body is read whether it comes as JSON, form, multipart, query or 
  const shape=gsd.bodyShape('command=balance&hash=abc123&data%5Btoken%5D=secretlogin','application/x-www-form-urlencoded');
  assert.equal(shape.fields,'command,hash');assert.ok(!JSON.stringify(shape).includes('abc123')&&!JSON.stringify(shape).includes('balance'),'shape carries no values');
 });
+
+test('a player moved to another casino provider gets a new account there',async()=>{
+ // The player played at GSDeluxe: an account row from that provider exists.
+ const old=await setup({mode:'transfer'});
+ await old.casino.gameList(1);
+ const first=old.get('SELECT * FROM casino_accounts WHERE user_id=1');
+ assert.equal(first.provider,'gsdeluxe');
+ // Same database, new provider: login with the GSDeluxe account would fail there.
+ const moved=await setup({mode:'transfer',provider:'casino.example.test'},old.db.export());
+ await moved.casino.gameList(1);
+ const second=moved.get('SELECT * FROM casino_accounts WHERE user_id=1');
+ assert.equal(second.provider,'casino.example.test');
+ assert.notEqual(second.login,first.login);
+ assert.deepEqual(moved.provider.calls.slice(0,2),['user_reg','login']);
+ // Back on the same provider nothing is registered again.
+ moved.provider.calls.length=0;
+ const again=await setup({mode:'transfer',provider:'casino.example.test'},moved.db.export());
+ again.provider.users=moved.provider.users;
+ await again.casino.gameList(1);
+ assert.equal(again.provider.calls.includes('user_reg'),false);
+ // An open session keeps the old account until it is closed.
+ const busy=await setup({mode:'transfer'},old.db.export());
+ busy.run("INSERT INTO casino_sessions(user_id,status,amount_cents,opened_at,last_seen_at) VALUES(1,'active',500,'2026-12-13T00:00:00Z','2026-12-13T00:00:00Z')");
+ const blocked=await setup({mode:'transfer',provider:'casino.example.test'},busy.db.export());
+ await assert.rejects(blocked.casino.gameList(1),e=>e.status===409);
+});

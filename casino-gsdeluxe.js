@@ -206,12 +206,22 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
   }
  }
 
+ // An account belongs to the provider it was registered at. When the casino moves to another
+ // provider (config.provider), the player gets a new account there; the old one is left behind
+ // only once no session with money in it is open.
+ const provider=config.provider?String(config.provider):null;
  async function account(userId){
-  const existing=get('SELECT * FROM casino_accounts WHERE user_id=?',[userId]);if(existing)return existing;
+  const existing=get('SELECT * FROM casino_accounts WHERE user_id=?',[userId]);
+  if(existing&&(!provider||existing.provider===provider))return existing;
+  if(existing){
+   if(get("SELECT id FROM casino_sessions WHERE user_id=? AND status IN ('opening','active','closing')",[userId]))
+    throw Object.assign(Error('Mbyll lojën e mëparshme të '+word+'-s dhe provo përsëri.'),{status:409});
+   tx(()=>run('DELETE FROM casino_accounts WHERE user_id=?',[userId]));jwts.delete(userId);
+  }
   for(let attempt=0;attempt<3;attempt++){
    const login=(cfg.loginPrefix+userId+'x'+crypto.randomBytes(3).toString('hex')).slice(0,32),password=crypto.randomBytes(18).toString('base64url');
    try{const r=await client.call('user_reg',{user_name:login,user_password:password,gh_id:cfg.clubId});
-    tx(()=>run('INSERT INTO casino_accounts(user_id,login,password,provider_user_id,created_at) VALUES(?,?,?,?,?)',[userId,login,password,Number(r.user_id)||null,now()]));
+    tx(()=>run('INSERT INTO casino_accounts(user_id,provider,login,password,provider_user_id,created_at) VALUES(?,?,?,?,?,?)',[userId,provider||'gsdeluxe',login,password,Number(r.user_id)||null,now()]));
     return get('SELECT * FROM casino_accounts WHERE user_id=?',[userId]);}
    catch(e){if(!(e.code===-3005||e.code===-3001))throw e;}
   }
