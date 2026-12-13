@@ -329,3 +329,11 @@ test('a player moved to another casino provider gets a new account there',async(
  const blocked=await setup({mode:'transfer',provider:'casino.example.test'},busy.db.export());
  await assert.rejects(blocked.casino.gameList(1),e=>e.status===409);
 });
+
+test('a balance above the provider transfer limit goes in up to the limit',async()=>{
+ const {casino,provider,balance,run}=await setup({mode:'transfer',maxTransfer:30});
+ run('UPDATE users SET balance=100,reserved_balance=10 WHERE id=1');
+ await casino.launch(1,{gameId:17});
+ assert.equal(provider.credit,3000*100);
+ assert.equal(balance(),70);
+});

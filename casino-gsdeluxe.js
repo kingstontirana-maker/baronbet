@@ -59,6 +59,8 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
  const alert=(key,code,title,details)=>P==='casino'?alertDb(key,code,title,details):alertDb(String(key).replace(/^casino:/,P+':'),String(code).replace(/^casino_/,P+'_'),String(title).replace(/[Cc]asino/g,label),details);
  const cfg={clubId:Number(config.clubId),loginPrefix:String(config.loginPrefix||'bb'),balanceDenomination:Number(config.balanceDenomination??100),gameDenomination:config.gameDenomination==null||config.gameDenomination===''?null:Number(config.gameDenomination),currency:String(config.currency||'EUR'),idleMs:Number(config.idleMs??180000),maxCredit:1500000,
   frameOrigin:config.frameOrigin?new URL(config.frameOrigin).origin:'',
+  // The provider's per-transfer limit (euros): a larger balance goes in up to this amount, the rest stays here.
+  maxTransferCents:Number(config.maxTransfer)>0?cents(config.maxTransfer):Infinity,
   mode:config.mode==='transfer'?'transfer':'seamless',callbackSkewMs:Number(config.callbackSkewSeconds??120)*1000,
   // GSDeluxe did not name a separate secret_key: without GSD_CALLBACK_SECRET the callback hash is
   // checked against the shared API keys we hold, and only a correctly signed request is accepted.
@@ -306,7 +308,7 @@ function createCasino({run:runDb,get:getDb,all:allDb,tx,now,client,config={},ale
    const known=Number(get("SELECT credit_per_cent f FROM casino_sessions WHERE credit_per_cent>0 ORDER BY id DESC LIMIT 1")?.f||0);
    const id=tx(()=>{
     const u=get('SELECT balance,reserved_balance,status FROM users WHERE id=?',[userId]);
-    let amount=cents(u.balance)-cents(u.reserved_balance);if(known>0)amount=Math.min(amount,Math.floor(cfg.maxCredit/known));
+    let amount=Math.min(cents(u.balance)-cents(u.reserved_balance),cfg.maxTransferCents);if(known>0)amount=Math.min(amount,Math.floor(cfg.maxCredit/known));
     if(u.status!=='active'||amount<=0)throw Object.assign(Error('Nuk keni balancë të disponueshme për '+word+'.'),{status:400});
     run("INSERT INTO casino_sessions(user_id,game_id,game_name,status,amount_cents,opened_at,last_seen_at) VALUES(?,?,?,'opening',?,?,?)",[userId,gameId,game.name,amount,now(),now()]);
     const sid=Number(get('SELECT last_insert_rowid() id').id);credit(userId,-amount,'casino_out',sid,`Casino: ${game.name} (seanca #${sid})`);return sid;
