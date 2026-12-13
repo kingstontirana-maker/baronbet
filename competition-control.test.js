@@ -103,3 +103,37 @@ test('prematch market catalog returns without waiting for an unresponsive live f
  let result;await routes.get('get /api/center/competitions')({query:{kind:'market',parent:'4'},body:{},user:{id:1}},{json:r=>result=r,status:()=>{throw Error('Unexpected error response');}});
  assert.equal(result.items[0].name,'Total Goals');db.close();
 });
+test('new tournaments are reported, listed without a group and placed into Center groups',async()=>{
+ const db=new(await init()).Database();
+ const run=(sql,a=[])=>db.run(sql,a),all=(sql,a=[])=>{const s=db.prepare(sql);s.bind(a);const rows=[];while(s.step())rows.push(s.getAsObject());s.free();return rows;},get=(sql,a)=>all(sql,a)[0];
+ run('CREATE TABLE audit_log(actor_id,action,target_type,details)');
+ const routes=new Map(),app={post:(p,...f)=>routes.set('POST '+p,f.at(-1)),get:(p,...f)=>routes.set('GET '+p,f.at(-1)),put:(p,...f)=>routes.set('PUT '+p,f.at(-1)),delete:(p,...f)=>routes.set('DELETE '+p,f.at(-1))};
+ const reported=[],grouped=[];
+ const control=create({run,all,get,tx:f=>f(),now:()=>new Date().toISOString(),proxy:async()=>({status:200,text:'[]'}),onNewTournaments:l=>reported.push(...l),onTournamentsGrouped:ids=>grouped.push(...ids)});
+ control.mount(app,()=>{});
+ async function call(method,params={},body={},query={},expected=200){let status=200,result;await routes.get(method)({params,body,query,user:{id:1}},{status:n=>{status=n;return {json:r=>result=r};},json:r=>result=r});assert.equal(status,expected,JSON.stringify(result));return result;}
+ run("INSERT INTO competition_nodes VALUES('sport','1',NULL,'Football')");
+ const game=(id,league,name)=>({id,league_id:league,league:name,sport_id:1,country_id:2,country:'England',home_team:'A',away_team:'B'});
+ control.remember([game(10,3,'Premier League'),game(11,3,'Premier League'),game(12,5,'Championship')]);
+ await new Promise(r=>setImmediate(r));
+ assert.deepEqual(reported.map(t=>[t.id,t.name,t.country]),[['3','Premier League','England'],['5','Championship','England']]);
+ control.remember([game(13,3,'Premier League')]);await new Promise(r=>setImmediate(r));assert.equal(reported.length,2,'a known tournament is not reported again');
+ let list=await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'});
+ assert.deepEqual(list.items.map(t=>t.name),['Championship','Premier League']);
+ const g=await call('POST /api/center/competition-groups',{},{name:'Top',sportId:'1',tournamentIds:['3']});
+ assert.deepEqual(grouped,['3']);
+ list=await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'});
+ assert.deepEqual(list.items.map(t=>t.id),['5']);assert.equal(list.groups[0].members[0].name,'Premier League');
+ await call('POST /api/center/competition-groups/:id/tournaments',{id:g.id},{tournamentIds:['5']});
+ assert.equal((await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'})).items.length,0);
+ const again=await call('POST /api/center/competition-groups/:id/tournaments',{id:g.id},{tournamentIds:['5']},{},400);assert.match(again.error,/tashmë në grupin "Top"/);
+ await call('DELETE /api/center/competition-groups/:id/tournaments/:tournament',{id:g.id,tournament:'5'});
+ // The live list gives no country: such a tournament is listed by its sport and can be grouped.
+ control.remember([{id:20,league_id:9,league:'Costa Rica Primera',sport_id:1,home_team:'C',away_team:'D'}]);
+ const noCountry=(await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'})).items.find(t=>t.id==='9');
+ assert.equal(noCountry.countryName,'Pa shtet');
+ assert.equal((await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'2'})).items.length,0);
+ await call('POST /api/center/competition-groups/:id/tournaments',{id:g.id},{tournamentIds:['9']});
+ assert.deepEqual((await call('GET /api/center/competition-groups/ungrouped',{},{},{sport:'1'})).items.map(t=>t.id),['5']);
+ db.close();
+});

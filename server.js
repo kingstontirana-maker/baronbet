@@ -779,6 +779,9 @@ function settleTicket(betId,status,payout,evaluated){
   if(finalPayout>0)run('INSERT INTO wallet_transactions(user_id,type,amount,balance_after,bet_id,note) VALUES(?,?,?,?,?,?)',[b.user_id,status==='void'?'refund':'payout',finalPayout,balance,b.id,status==='void'?'Automatic void ticket refund':'Automatic winning ticket payout']);
   run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,'auto_ticket_settled','bet',b.id,JSON.stringify({status,payout:finalPayout,selections:evaluated})]);
 }
+// Reads the live and 24-hour prematch lists every few minutes so a tournament that appears with
+// new matches is recorded and reported to the Center even when nobody is betting.
+function startTournamentWatch(){const scan=()=>feedGames().catch(e=>console.error('Tournament watch:',e.message||e));setTimeout(scan,20000);setInterval(scan,5*60*1000);}
 let settlementTimer=null;
 function startSettlementEngine(){
   if(settlementTimer)clearInterval(settlementTimer);
@@ -851,7 +854,13 @@ async function start(){
   });
   const userGroups=require('./user-groups').createUserGroups({run,get,all,tx,now,lineage:id=>access.lineage(id)});
   access.useGroups(userGroups);userGroups.mount(app,centerAuth);
-  competitions=require("./competition-control").create({run,get,all,tx,now,proxy});
+  competitions=require("./competition-control").create({run,get,all,tx,now,proxy,
+    // A tournament seen for the first time has no Center group yet: tell the Center.
+    onNewTournaments:list=>{
+      if(list.length>20){reportAnomaly('new-tournaments:'+list[0].id,'new_tournament',list.length+' turne të reja pa Tournament Group',{count:list.length,tournaments:list.slice(0,50)});return;}
+      for(const t of list)reportAnomaly('new-tournament:'+t.id,'new_tournament','Turne i ri pa Tournament Group: '+t.name+(t.country?' ('+t.country+')':''),{tournamentId:t.id,name:t.name,country:t.country,sportId:t.sportId});
+    },
+    onTournamentsGrouped:ids=>{for(const id of ids){try{platformAlerts?.resolve('new-tournament:'+id);}catch(_){}}}});
   competitions.mount(app,centerAuth);
   platformRules=require('./platform-rules').createPlatformRules({run,get,all,tx,now});
   platformRules.mount(app,centerAuth);
@@ -1114,7 +1123,7 @@ async function start(){
     if(status===500){reportAnomaly('internal:'+req.method+req.path.replace(/\/\d+/g,'/:id'),'internal_error','Gabim i brendshëm i platformës',{method:req.method,path:req.path,error:err.message});console.error('API failure:',req.method,req.path,err.message);}
     jsonError(res,status,status===400?'Kërkesa përmban JSON të pavlefshëm.':status===413?'Kërkesa është shumë e madhe.':'Shërbimi nuk mund ta përpunojë kërkesën. Provoni përsëri.',{code:status===500?'API_ERROR':'INVALID_REQUEST'});
   });
-  app.listen(PORT,()=>{console.log(`SPORTSBOOK PRO: http://localhost:${PORT}`);if(process.env.DISABLE_UPSTREAM!=='true'){connectUpstream();startSettlementEngine()}});
+  app.listen(PORT,()=>{console.log(`SPORTSBOOK PRO: http://localhost:${PORT}`);if(process.env.DISABLE_UPSTREAM!=='true'){connectUpstream();startSettlementEngine();startTournamentWatch()}});
 }
 // All acknowledged mutations are already saved synchronously; release the writer lease on graceful container shutdown.
 process.once('SIGTERM',()=>process.exit(0));

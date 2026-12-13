@@ -729,7 +729,7 @@ async function competitionFullView(ctx,query){
    <label class="sb-inline">Sport<select id="fullSport">${sports.items.map(s=>`<option value="${esc(s.id)}" ${String(s.id)===String(sport)?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
    <label class="sb-inline">Zbato për<select id="competitionScope"><option value="">Gjithë rrjeti</option>${users.groups.map(g=>`<option value="${esc(g.id)}" ${g.id===groupId?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
    <div class="sb-search"><input id="fullTreeSearch" placeholder="Search" aria-label="Kërko"><button class="icon-button" id="fullSort" title="Rendit A-Z / Z-A" aria-label="Rendit sipas emrit">A<sub>Z</sub>↑</button></div>
-   <div class="reference-side-heading"><strong>Tournament Groups</strong><button class="icon-button" id="createTournamentGroup" title="Krijo Tournament Group" aria-label="Krijo Tournament Group">+</button></div>
+   <div class="reference-side-heading"><strong>Tournament Groups</strong><button class="icon-button" id="createTournamentGroup" title="Krijo Tournament Group" aria-label="Krijo Tournament Group">+</button></div><button class="button sb-ungrouped" id="ungroupedTournaments" type="button">Turnamentet pa grup <b id="ungroupedCount"></b></button>
   </div>
   <nav id="fullTree" aria-label="Tournament Groups">${groupTree()}</nav>
   <div class="reference-side-heading reference-tournaments-heading"><strong>Tournaments${liveOnly?' live':''}</strong><span>${tournaments.items.length}</span></div>
@@ -761,6 +761,7 @@ async function competitionFullView(ctx,query){
  $('fullTreeSearch').oninput=()=>document.querySelectorAll('[data-group-name]').forEach(a=>a.hidden=!a.dataset.groupName.includes($('fullTreeSearch').value.toLowerCase()));
  $('fullSort').onclick=()=>{sortDir=-sortDir;$('fullSort').innerHTML=sortDir>0?'A<sub>Z</sub>↑':'Z<sub>A</sub>↓';$('fullTree').innerHTML=groupTree();$('fullTournaments').innerHTML=tournamentTree();$('fullTreeSearch').oninput();};
  $('createTournamentGroup').onclick=()=>createTournamentGroup(sport,groups.items.filter(g=>!g.custom));
+ bindUngroupedButton(sport);
  $('copyModel').onclick=()=>copyModelDialog(users.groups,groupId);
  $('manageModels').onclick=()=>manageModelsDialog(templates,{userGroups:users.groups,customGroups,countryGroups,tournaments:tournaments.items,events:events.items,tournament,event,groupId}).catch(e=>notice(e.message,true));
  if(target){
@@ -885,7 +886,7 @@ async function competitionsPage(ctx,query){
  const columns=[['Emri',r=>`<strong>${esc(r.name)}</strong><span class="subline">${r.custom?'Grup i Qendrës · '+r.memberCount+' turnamente':kind==='market'?(r.globalRule?'Për të gjitha ndeshjet: '+statusText(r.globalRule):'Market'):'ID '+esc(r.id)}${kind==='event'?' · '+(r.current_minute!=null?'Live':'Prematch'):''}</span>`],['Statusi',r=>r.rule?`${statusText(r.rule)}<span class="subline">${limitsText(r.rule)}</span>`:'Pa kufizim individual'],['Veprime',r=>`${next[kind]?link('Hap '+names[next[kind]],here({kind:next[kind],parent:r.id})):''} ${kind==='event'?link('Market-et',here({kind:'market',parent:r.id})):''} ${kind!=='sport'?`<button class="button" data-competition-edit="${esc(r.id)}">Ndrysho</button> <button class="button primary" data-competition-limit="${esc(r.id)}">Limito</button>`:''}`]];
  const scope=`<label class="inline-field">Zbato për <select id="competitionScope"><option value="">Të gjithë rrjeti</option>${groups.groups.map(g=>`<option value="${esc(g.id)}" ${g.id===groupId?'selected':''}>Grupi: ${esc(g.name)}</option>`).join('')}</select></label>`;
  const intro=group?`Rregullat për grupin ${group.name} (${group.players} përdorues). Zbatohen bashkë me rregullat e gjithë rrjetit; vlen më i rrepti. Për grupin, Mbyllur dhe Bllokuar refuzojnë bastet; shfaqja ndryshon vetëm me rregullat e gjithë rrjetit.`:'Kufizimet zbatohen për të gjithë rrjetin. Kufizimi më i rreptë i grupit, turnamentit, eventit ose market-it ka përparësi.';
- ctx.commit(panel(names[kind]+(group?' · '+group.name:''),intro,`<div class="toolbar">${scope}${link('Sportet',here({}))}${kind==='sport'?link('Market-et (të gjitha ndeshjet)',here({kind:'market'})):''}${link('Grupet e përdoruesve','sport-competitions?view=groups')}<button class="button" id="competitionBack">Kthehu</button>${kind==='group'&&!groupId?'<button class="button primary" id="createTournamentGroup">Krijo Tournament Group</button>':''}<input id="competitionSearch" placeholder="Kërko në këtë nivel…" aria-label="Kërko"><span class="result-count">${data.items.length} elemente</span></div><div id="competitionRows"></div>`)+panel('Kufizimet aktive'+(group?' · '+group.name:''),'Edhe kufizimet e eventeve që nuk shfaqen më në API ruhen këtu.',table(data.rules,[['Niveli',r=>esc(names[r.kind]||r.kind)],['Emri',r=>esc(r.name)],['Statusi',r=>statusText(r)],['Basti maksimal',r=>r.max_stake==null?'—':money(r.max_stake)],['Fitimi maksimal',r=>r.max_payout==null?'—':money(r.max_payout)],['Total për përdorues',r=>r.max_user_total==null?'—':money(r.max_user_total)],['Veprime',r=>`<button class="button" data-rule-remove="${esc(r.kind)}" data-rule-id="${esc(r.id)}">Hiq kufizimin</button>`]])));
+ ctx.commit(panel(names[kind]+(group?' · '+group.name:''),intro,`<div class="toolbar">${scope}${link('Sportet',here({}))}${kind==='sport'?link('Market-et (të gjitha ndeshjet)',here({kind:'market'})):''}${link('Grupet e përdoruesve','sport-competitions?view=groups')}<button class="button" id="competitionBack">Kthehu</button>${kind==='group'&&!groupId?'<button class="button primary" id="createTournamentGroup">Krijo Tournament Group</button><button class="button sb-ungrouped" id="ungroupedTournaments" type="button">Turnamentet pa grup <b id="ungroupedCount"></b></button>':''}<input id="competitionSearch" placeholder="Kërko në këtë nivel…" aria-label="Kërko"><span class="result-count">${data.items.length} elemente</span></div><div id="competitionRows"></div>`)+panel('Kufizimet aktive'+(group?' · '+group.name:''),'Edhe kufizimet e eventeve që nuk shfaqen më në API ruhen këtu.',table(data.rules,[['Niveli',r=>esc(names[r.kind]||r.kind)],['Emri',r=>esc(r.name)],['Statusi',r=>statusText(r)],['Basti maksimal',r=>r.max_stake==null?'—':money(r.max_stake)],['Fitimi maksimal',r=>r.max_payout==null?'—':money(r.max_payout)],['Total për përdorues',r=>r.max_user_total==null?'—':money(r.max_user_total)],['Veprime',r=>`<button class="button" data-rule-remove="${esc(r.kind)}" data-rule-id="${esc(r.id)}">Hiq kufizimin</button>`]])));
  const toolbar=$('competitionScope').closest('.toolbar');
  const viewUrl='#/sport-competitions?'+new URLSearchParams(full?{...Object.fromEntries(query),view:''}:{view:'full',sport:'1',...(groupId?{groupId}:{})});
  toolbar.insertAdjacentHTML('afterbegin',`<a class="button primary" id="competitionViewToggle" href="${esc(viewUrl)}" ${full?'':'target="_blank" rel="noopener"'}>${full?'Compact View':'Full View ↗'}</a>`);
@@ -900,6 +901,7 @@ async function competitionsPage(ctx,query){
  $('competitionScope').onchange=()=>{const q=new URLSearchParams(query);if($('competitionScope').value)q.set('groupId',$('competitionScope').value);else q.delete('groupId');if(!full)q.delete('view');location.hash='/sport-competitions?'+q;};
  $('competitionBack').onclick=()=>history.back();
  if($('createTournamentGroup'))$('createTournamentGroup').onclick=()=>createTournamentGroup(parent,data.items.filter(r=>!r.custom));
+ if($('ungroupedTournaments'))bindUngroupedButton(parent);
  let page=0,category='All';
  const categoryPatterns={Main:/1x2|result|rezultat|double chance|draw no bet|both teams/i,Goals:/goal|gola|over|under/i,'First Half':/first half|1st half|pjesa e par/i,'Second Half':/second half|2nd half|pjesa e dyt/i,Handicap:/handicap/i,Corner:/corner|kënd/i,Bookings:/book|card|karton/i,Players:/player|scorer|lojtar/i};
  const render=()=>{const state=$('fullStatus')?.value;const rows=data.items.filter(r=>r.name.toLowerCase().includes($('competitionSearch').value.toLowerCase())&&(!state||(state==='custom'?!!r.rule:(r.rule?.status||'active')===state))&&(category==='All'||categoryPatterns[category].test(r.name)));const pages=Math.max(1,Math.ceil(rows.length/25));page=Math.min(page,pages-1);
@@ -949,6 +951,40 @@ async function platformRulesPage(ctx){
  bindForm('platformRules',async f=>{await api('/api/center/platform-rules','PUT',{version,rules:{pendingTimeoutMinutes:Number(f.get('pendingTimeoutMinutes')),minSelections:Number(f.get('minSelections')),maxSelections:Number(f.get('maxSelections')),minSelectionOdd:n(f,'minSelectionOdd'),minTotalOdds:n(f,'minTotalOdds'),maxTotalOdds:n(f,'maxTotalOdds'),sameEvent:f.get('sameEvent'),liveWithPrematch:f.get('liveWithPrematch'),forbiddenPairs:pairs}});notice('Rregullat u ruajtën.');await renderRoute();});
 }
 
+function bindUngroupedButton(sportId){
+ const button=$('ungroupedTournaments');if(!button)return;
+ button.onclick=()=>ungroupedTournamentsDialog(sportId);
+ api('/api/center/competition-groups/ungrouped?sport='+encodeURIComponent(sportId)).then(d=>{if($('ungroupedCount'))$('ungroupedCount').textContent=d.items.length;}).catch(()=>{});
+}
+// Tournaments without a Center group: tick them and put them in an existing group or a new one.
+// Choosing an existing group also lists its tournaments, each removable with ×.
+async function ungroupedTournamentsDialog(sportId){
+ let data=await api('/api/center/competition-groups/ungrouped?sport='+encodeURIComponent(sportId));
+ const picked=new Set();
+ showDialog('Turnamentet pa grup',`<form id="ungroupedForm" class="form-stack"><p class="form-note">Turnamentet e reja shtohen këtu vetë sapo vijnë ndeshjet e tyre, dhe Qendra merr njoftim. Zgjidhi dhe vendosi në një grup.</p><input id="ungroupedSearch" placeholder="Kërko turnament ose shtet…" aria-label="Kërko turnamente"><div id="ungroupedList" class="sb-ungrouped-list"></div><div class="form-grid"><label>Vendosi te<select id="ungroupedTarget"></select></label><label id="ungroupedNameRow">Emri i grupit të ri<input id="ungroupedName" maxlength="100" placeholder="Emërto grupin…"></label></div><div id="ungroupedMembers"></div><button class="button primary" type="submit" id="ungroupedSubmit">Shto në grup</button></form>`);
+ const draw=()=>{
+  const q=$('ungroupedSearch').value.trim().toLowerCase(),items=data.items.filter(t=>!q||(t.name+' '+t.countryName).toLowerCase().includes(q));
+  let html='',country=null;
+  for(const t of items.slice(0,400)){if(t.countryName!==country){country=t.countryName;html+='<div class="sb-ungrouped-country">'+esc(country)+'</div>';}html+='<label class="sb-ungrouped-row"><input type="checkbox" data-ungrouped="'+esc(t.id)+'" '+(picked.has(t.id)?'checked':'')+'> '+esc(t.name)+'</label>';}
+  $('ungroupedList').innerHTML=html||'<p class="form-note">'+(data.items.length?'Asnjë turnament nuk përputhet me kërkimin.':'Të gjitha turnamentet janë në një Tournament Group.')+'</p>';
+  $('ungroupedList').querySelectorAll('[data-ungrouped]').forEach(b=>b.onchange=()=>{b.checked?picked.add(b.dataset.ungrouped):picked.delete(b.dataset.ungrouped);submitLabel();});
+ };
+ const target=()=>$('ungroupedTarget').value;
+ const submitLabel=()=>{$('ungroupedSubmit').textContent=(target()?'Shto në grup':'Krijo grupin')+(picked.size?' ('+picked.size+')':'');};
+ const drawTarget=()=>{const current=target();$('ungroupedTarget').innerHTML='<option value="">+ Grup i ri</option>'+data.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+' ('+g.memberCount+')</option>').join('');if(data.groups.some(g=>g.id===current))$('ungroupedTarget').value=current;drawMembers();};
+ const drawMembers=()=>{const g=data.groups.find(x=>x.id===target());$('ungroupedNameRow').hidden=!!g;submitLabel();
+  $('ungroupedMembers').innerHTML=g?'<p class="form-note">Turnamentet e grupit "'+esc(g.name)+'" (× e kthen te lista pa grup):</p>'+(g.members.map(m=>'<button type="button" class="button" data-remove-member-tournament="'+esc(m.id)+'">'+esc(m.name)+' ×</button>').join(' ')||'<p class="form-note">Grupi nuk ka turnamente.</p>'):'';
+  $('ungroupedMembers').querySelectorAll('[data-remove-member-tournament]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/api/center/competition-groups/'+encodeURIComponent(g.id)+'/tournaments/'+encodeURIComponent(b.dataset.removeMemberTournament),'DELETE');await reload();}catch(e){$('dialogMessage').hidden=false;$('dialogMessage').textContent=e.message;b.disabled=false;}});};
+ const reload=async()=>{data=await api('/api/center/competition-groups/ungrouped?sport='+encodeURIComponent(sportId));for(const id of [...picked])if(!data.items.some(t=>t.id===id))picked.delete(id);draw();drawTarget();if($('ungroupedCount'))$('ungroupedCount').textContent=data.items.length;};
+ $('ungroupedSearch').oninput=draw;$('ungroupedTarget').onchange=drawMembers;draw();drawTarget();
+ bindForm('ungroupedForm',async()=>{
+  if(!picked.size)throw Error('Zgjidh të paktën një turnament.');
+  const ids=[...picked];
+  if(target())await api('/api/center/competition-groups/'+encodeURIComponent(target())+'/tournaments','POST',{tournamentIds:ids});
+  else{const name=$('ungroupedName').value.trim();if(!name)throw Error('Shkruaj emrin e grupit të ri.');const created=await api('/api/center/competition-groups','POST',{name,sportId,tournamentIds:ids});$('ungroupedName').value='';await reload();$('ungroupedTarget').value=created.id;drawMembers();}
+  picked.clear();await reload();notice(ids.length+' turnamente u vendosën në grup.');
+ });
+}
 function createTournamentGroup(sportId,countries){
  const selected=new Map();let sequence=0;
  showDialog('Krijo Tournament Group',`<form id="tournamentGroupForm" class="form-stack"><label>Emri i grupit<input name="name" required maxlength="100" placeholder="Emërto grupin…"></label><label>Shteti<select id="groupCountry"><option value="">Zgjidh shtetin</option>${countries.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label><p class="form-note">Turnamentet që janë tashmë në një Tournament Group nuk shfaqen këtu.</p><input id="groupTournamentSearch" placeholder="Kërko turnamente…" aria-label="Kërko turnamente"><div id="groupTournamentChoices"></div><div id="groupSelected"></div><button class="button primary" type="submit">Krijo grupin</button></form>`);

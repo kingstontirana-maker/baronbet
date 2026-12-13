@@ -118,7 +118,7 @@ function priceOne(s,o,m){
   if(s.maxOdd!==null&&v>s.maxOdd)return null;
   return v;
 }
-function create({run,get,all,tx,now,proxy}){
+function create({run,get,all,tx,now,proxy,onNewTournaments=()=>{},onTournamentsGrouped=()=>{}}){
  run('CREATE TABLE IF NOT EXISTS competition_nodes(kind TEXT,id TEXT,parent_id TEXT,name TEXT NOT NULL,PRIMARY KEY(kind,id))');
  run('CREATE TABLE IF NOT EXISTS competition_rules(kind TEXT,id TEXT,blocked INTEGER NOT NULL,max_stake REAL,max_payout REAL,updated_at TEXT,updated_by INTEGER,PRIMARY KEY(kind,id))');
  if(!all('PRAGMA table_info(competition_rules)').some(c=>c.name==='max_user_total'))run('ALTER TABLE competition_rules ADD COLUMN max_user_total REAL');
@@ -133,12 +133,23 @@ function create({run,get,all,tx,now,proxy}){
  if(!all('PRAGMA table_info(competition_templates)').some(c=>c.name==='markets'))run('ALTER TABLE competition_templates ADD COLUMN markets TEXT');
  // A model assigned to an account (a player, or an agent for every player under it) or to a user group.
  run('CREATE TABLE IF NOT EXISTS competition_template_assignments(target_type TEXT NOT NULL,target_id TEXT NOT NULL,template_id TEXT NOT NULL,created_at TEXT,created_by INTEGER,PRIMARY KEY(target_type,target_id))');
+ run('CREATE TABLE IF NOT EXISTS competition_tournament_sports(tournament_id TEXT PRIMARY KEY,sport_id TEXT NOT NULL)');
  let cache=null;const knownMarkets=new Map(all("SELECT id,parent_id FROM competition_nodes WHERE kind='market'").map(r=>[r.id,r.parent_id])),coefMarkets=new Map();
  const put=(kind,id,parent,name)=>{if(id!=null&&String(id)){run("INSERT INTO competition_nodes VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET parent_id=COALESCE(excluded.parent_id,competition_nodes.parent_id),name=COALESCE(NULLIF(excluded.name,''),competition_nodes.name)",[kind,String(id),parent==null?null:String(parent),String(name||'')]);if(kind==='tournament'&&cache)for(const c of Object.values(cache))c.memo.clear();}};
  // Markets are keyed by name; the provider id is kept (in parent_id) to show it in the centre.
  function rememberMarket(name,marketId){const key=marketKey(name),id=marketId==null||marketId===''?null:String(marketId);if(key&&(!knownMarkets.has(key)||(id&&!knownMarkets.get(key)))){knownMarkets.set(key,id||knownMarkets.get(key)||null);put('market',key,id,String(name).trim().slice(0,120));}return key;}
  const marketIdOf=key=>knownMarkets.get(key)||null;
- function remember(games){for(const g of games){const league=g.league_id,group=g.tournament_group_id??g.country_id;put('group',group,g.sport_id,g.tournament_group??g.country);put('tournament',league,group,g.league);put('event',g.id??g.game_id,league,(g.home_team||g.home||'')+' — '+(g.away_team||g.away||''));}}
+ function remember(games){
+  const seen=new Set(),fresh=[];
+  for(const g of games){const league=g.league_id==null?'':String(g.league_id);if(!league||seen.has(league))continue;seen.add(league);
+   if(!get("SELECT 1 x FROM competition_nodes WHERE kind='tournament' AND id=?",[league]))fresh.push({id:league,name:String(g.league||'').trim()||league,country:String(g.tournament_group??g.country??'').trim(),sportId:g.sport_id==null?'':String(g.sport_id)});}
+  rememberGames(games);
+  // The 24-hour prematch list carries no sport id; it lists football.
+  for(const g of games)if(g.league_id!=null)run('INSERT INTO competition_tournament_sports VALUES(?,?) ON CONFLICT(tournament_id) DO UPDATE SET sport_id=CASE WHEN ? THEN excluded.sport_id ELSE competition_tournament_sports.sport_id END',[String(g.league_id),String(g.sport_id??'1'),g.sport_id!=null?1:0]);
+  // remember() can run inside a caller's transaction: write the notice once that has finished.
+  if(fresh.length)setImmediate(()=>{try{onNewTournaments(fresh);}catch(e){console.error('New tournament notice:',e.message);}});
+ }
+ function rememberGames(games){for(const g of games){const league=g.league_id,group=g.tournament_group_id??g.country_id;put('group',group,g.sport_id,g.tournament_group??g.country);put('tournament',league,group,g.league);put('event',g.id??g.game_id,league,(g.home_team||g.home||'')+' — '+(g.away_team||g.away||''));}}
  // Stake a player already has inside a competition scope; a ticket counts once however many
  // of its selections fall in the scope. Cancelled, rejected and void tickets do not count.
  const LEAGUE_OF='COALESCE(s.league_id,e.parent_id,l.league_id)';
@@ -356,7 +367,23 @@ function create({run,get,all,tx,now,proxy}){
  function mount(app,auth){
   const scopeOf=req=>{const g=String(req.query.groupId||req.body?.groupId||'');if(g&&!groupExists(g))throw Error('Grupi i përdoruesve nuk ekziston.');return g;};
   const groupedTournaments=()=>new Set(all('SELECT tournament_id FROM competition_group_members').map(r=>String(r.tournament_id)));
-  app.post('/api/center/competition-groups',auth,(req,res)=>{try{const name=String(req.body.name||'').trim(),sport=String(req.body.sportId||''),ids=[...new Set(Array.isArray(req.body.tournamentIds)?req.body.tournamentIds.map(String):[])];if(!name||name.length>100||!ids.length||ids.length>500)throw Error('Vendos emrin dhe zgjidh të paktën një turnament.');if(!get("SELECT id FROM competition_nodes WHERE kind='sport' AND id=?",[sport]))throw Error('Sport i pavlefshëm.');for(const id of ids)if(!get("SELECT t.id FROM competition_nodes t JOIN competition_nodes c ON c.kind='group' AND c.id=t.parent_id WHERE t.kind='tournament' AND t.id=? AND c.parent_id=?",[id,sport]))throw Error('Turnamenti nuk i përket këtij sporti.');for(const t of ids){const taken=get("SELECT g.name FROM competition_group_members m JOIN competition_nodes g ON g.kind='custom-group' AND g.id=m.group_id WHERE m.tournament_id=?",[t]);if(taken)throw Error('Turnamenti "'+(get("SELECT name FROM competition_nodes WHERE kind='tournament' AND id=?",[t])?.name||t)+'" është tashmë në grupin "'+taken.name+'".');}const id=require('crypto').randomUUID();tx(()=>{put('custom-group',id,sport,name);for(const tournament of ids)run('INSERT INTO competition_group_members VALUES(?,?)',[id,tournament]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_created','competition',JSON.stringify({id,name,sport,ids})]);});cache=null;res.json({ok:true,id});}catch(e){res.status(400).json({error:e.message});}});
+  const SPORT_OF_TOURNAMENT="COALESCE((SELECT c.parent_id FROM competition_nodes c WHERE c.kind='group' AND c.id=t.parent_id),(SELECT s.sport_id FROM competition_tournament_sports s WHERE s.tournament_id=t.id))";
+  const tournamentOfSport=(id,sport)=>get("SELECT t.id,t.name FROM competition_nodes t WHERE t.kind='tournament' AND t.id=? AND "+SPORT_OF_TOURNAMENT+"=?",[id,sport]);
+  const groupTakenBy=id=>get("SELECT g.name FROM competition_group_members m JOIN competition_nodes g ON g.kind='custom-group' AND g.id=m.group_id WHERE m.tournament_id=?",[id]);
+  app.get('/api/center/competition-groups/ungrouped',auth,(req,res)=>{const sport=String(req.query.sport||'1');
+   const items=all("SELECT t.id,t.name,c.id countryId,COALESCE(c.name,'Pa shtet') countryName FROM competition_nodes t LEFT JOIN competition_nodes c ON c.kind='group' AND c.id=t.parent_id WHERE t.kind='tournament' AND "+SPORT_OF_TOURNAMENT+"=? AND NOT EXISTS (SELECT 1 FROM competition_group_members m WHERE m.tournament_id=t.id) ORDER BY c.name IS NULL,c.name,t.name",[sport]);
+   const groups=all("SELECT n.id,n.name,(SELECT COUNT(*) FROM competition_group_members m WHERE m.group_id=n.id) memberCount FROM competition_nodes n WHERE n.kind='custom-group' AND n.parent_id=? ORDER BY n.name",[sport]).map(g=>({...g,memberCount:Number(g.memberCount),members:all("SELECT t.id,t.name FROM competition_group_members m JOIN competition_nodes t ON t.kind='tournament' AND t.id=m.tournament_id WHERE m.group_id=? ORDER BY t.name",[g.id])}));
+   res.json({items,groups});});
+  app.post('/api/center/competition-groups/:id/tournaments',auth,(req,res)=>{try{const group=get("SELECT * FROM competition_nodes WHERE kind='custom-group' AND id=?",[String(req.params.id)]);if(!group)throw Error('Grupi nuk u gjet.');
+   const ids=[...new Set(Array.isArray(req.body.tournamentIds)?req.body.tournamentIds.map(String):[])];if(!ids.length||ids.length>500)throw Error('Zgjidh të paktën një turnament.');
+   for(const t of ids){const node=tournamentOfSport(t,group.parent_id);if(!node)throw Error('Turnamenti nuk i përket këtij sporti.');const taken=groupTakenBy(t);if(taken)throw Error('Turnamenti "'+node.name+'" është tashmë në grupin "'+taken.name+'".');}
+   tx(()=>{for(const t of ids)run('INSERT INTO competition_group_members VALUES(?,?)',[group.id,t]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_members_added','competition',JSON.stringify({id:group.id,ids})]);});
+   cache=null;onTournamentsGrouped(ids);res.json({ok:true});}catch(e){res.status(400).json({error:e.message});}});
+  app.delete('/api/center/competition-groups/:id/tournaments/:tournament',auth,(req,res)=>{const group=String(req.params.id),t=String(req.params.tournament);
+   if(!get('SELECT 1 x FROM competition_group_members WHERE group_id=? AND tournament_id=?',[group,t]))return res.status(404).json({error:'Turnamenti nuk është në këtë grup.'});
+   tx(()=>{run('DELETE FROM competition_group_members WHERE group_id=? AND tournament_id=?',[group,t]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_member_removed','competition',JSON.stringify({id:group,tournament:t})]);});
+   cache=null;res.json({ok:true});});
+  app.post('/api/center/competition-groups',auth,(req,res)=>{try{const name=String(req.body.name||'').trim(),sport=String(req.body.sportId||''),ids=[...new Set(Array.isArray(req.body.tournamentIds)?req.body.tournamentIds.map(String):[])];if(!name||name.length>100||!ids.length||ids.length>500)throw Error('Vendos emrin dhe zgjidh të paktën një turnament.');if(!get("SELECT id FROM competition_nodes WHERE kind='sport' AND id=?",[sport])&&!get("SELECT 1 x FROM competition_tournament_sports WHERE sport_id=?",[sport]))throw Error('Sport i pavlefshëm.');for(const id of ids)if(!tournamentOfSport(id,sport))throw Error('Turnamenti nuk i përket këtij sporti.');for(const t of ids){const taken=get("SELECT g.name FROM competition_group_members m JOIN competition_nodes g ON g.kind='custom-group' AND g.id=m.group_id WHERE m.tournament_id=?",[t]);if(taken)throw Error('Turnamenti "'+(get("SELECT name FROM competition_nodes WHERE kind='tournament' AND id=?",[t])?.name||t)+'" është tashmë në grupin "'+taken.name+'".');}const id=require('crypto').randomUUID();tx(()=>{put('custom-group',id,sport,name);for(const tournament of ids)run('INSERT INTO competition_group_members VALUES(?,?)',[id,tournament]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_group_created','competition',JSON.stringify({id,name,sport,ids})]);});cache=null;onTournamentsGrouped(ids);res.json({ok:true,id});}catch(e){res.status(400).json({error:e.message});}});
 
   // Copy Model: replace the rules of one model (the network or a user group) with another's.
   app.post('/api/center/competitions/copy',auth,(req,res)=>{try{
