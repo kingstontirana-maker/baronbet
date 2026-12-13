@@ -73,8 +73,11 @@ let pokerRefresh=null;
 function modeFromHash(){if(/^#\/AccountBalance\/?$/i.test(location.hash))return'finance';if(/^#\/(Casino|Poker)\/?$/i.test(location.hash))return'casino';if(parseLiveMatchHash())return'livematch';if(/^#\/MyBets\/?$/i.test(location.hash))return'mybets';return /^#\/InPlay\/?$/i.test(location.hash)?'live':'home'}
 function sportIcon(sport,fallback){
   const icon=({soccer:['Soccer','⚽'],1:['Soccer','⚽'],basketball:['Basketball','🏀'],2:['Basketball','🏀']})[String(sport)];
-  return icon?`<img class="sport-category-icon" src="https://www.bet365.com/home/images/Home/imgs/LeagueLogo/zClass_26_${icon[0]}.svg" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('${icon[1]}'))">`:fallback;
+  return icon?`<img class="sport-category-icon" src="https://www.bet365.com/home/images/Home/imgs/LeagueLogo/zClass_26_${icon[0]}.svg" alt="" referrerpolicy="no-referrer" data-icon-fallback="${icon[1]}">`:fallback;
 }
+// A sport icon that fails to load is replaced by its letter. CSP forbids inline onerror handlers,
+// so one capturing listener does it for every icon.
+document.addEventListener('error',e=>{const img=e.target;if(img instanceof HTMLImageElement&&img.dataset.iconFallback!==undefined)img.replaceWith(document.createTextNode(img.dataset.iconFallback));},true);
 const sports=[['★','Favourites','all'],['🔥','Popular','popular'],['⚽','Football','soccer'],['🎾','Tennis','tennis'],['🏈','American Football','american'],['⚾','Baseball','baseball'],['🏀','Basketball','basketball'],['🥊','Boxing','boxing'],['🏏','Cricket','cricket'],['🎯','Darts','darts'],['🎮','eSports','esports'],['🐕','Greyhounds','greyhounds']];
 $('sportsbar').innerHTML=sports.map((s,i)=>`<button class="sport ${s[2]==='soccer'?'active':''}" data-sport="${s[2]}"><span class="ico">${sportIcon(s[2],s[0])}</span><span>${s[1]}</span></button>`).join('');
 const sideSports=['Home','Futboll','Basketboll','Tenis','Futboll Amerikan','Badminton','Futsal','Volleyball','Darts','Cricket','Ping Pong','Aussie rules','Rugby','Box','Floorball','Handball'];
