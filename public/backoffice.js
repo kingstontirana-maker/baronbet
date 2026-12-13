@@ -64,8 +64,25 @@ const modules=[
 ];
 const allowed=m=>(!m.permission||can(m.permission))&&(!m.center||me.role==='center')&&(!m.operator||me.role==='operator');
 function notice(text,error=false){$('message').textContent=text;$('message').className='notice'+(error?' error':'');$('message').hidden=!text;}
+// While the server restarts (every deploy, ~30-60 s) the proxy answers 502/503/504 without JSON,
+// or the connection drops. Reads and idempotent writes wait for it instead of showing an error.
+const RESTART_WAIT=[1,2,3,4,5,5,5,8,8,10,10,10,10];
+let restartNotice=false;
 async function api(url,method='GET',body,key,signal){
-  const response=await fetch(url,{method,headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:body===undefined?undefined:JSON.stringify(body),signal});
+  const retryable=method==='GET'||!!key;
+  let response;
+  for(let attempt=0;;attempt++){
+    let restarting=false;
+    try{
+      response=await fetch(url,{method,headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:body===undefined?undefined:JSON.stringify(body),signal});
+      restarting=[502,503,504].includes(response.status)&&!/json/i.test(response.headers.get('content-type')||'');
+    }catch(error){if(error.name==='AbortError'||signal?.aborted||!retryable)throw error;restarting=true;}
+    if(!restarting||!retryable||attempt>=RESTART_WAIT.length)break;
+    if(!restartNotice){restartNotice=true;notice('Serveri po rifillon për një përditësim. Po rilidhem automatikisht…');}
+    await new Promise((resolve,reject)=>{const t=setTimeout(resolve,RESTART_WAIT[attempt]*1000);signal?.addEventListener('abort',()=>{clearTimeout(t);reject(Object.assign(Error('aborted'),{name:'AbortError'}));},{once:true});});
+  }
+  if(restartNotice&&response&&response.status<500){restartNotice=false;notice('');}
+  if(!response)throw Error('Serveri nuk po përgjigjet. Kontrollo lidhjen dhe provo përsëri.');
   const data=await SportsbookApi.readJson(response);
   if(!response.ok){if(response.status===401){document.body.style.visibility='hidden';location.replace('/');sessionStorage.removeItem('sportsbook_token');sessionToken='';}throw Object.assign(Error(data.error||'Kërkesa dështoi.'),{code:data.code,data});}return data;
 }
