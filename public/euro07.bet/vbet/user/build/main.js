@@ -616,12 +616,30 @@ function syncSelectedMarketButtons(){
     button.setAttribute('aria-pressed',String(selected));
   });
 }
+// System bets: every combination of k selections out of n is its own line; the stake is
+// split equally over the lines. slipSystem is k, or null for a normal multiple.
+let slipSystem=null;
+function systemLineCount(n,k){let c=1;for(let i=1;i<=k;i++)c=c*(n-k+i)/i;return Math.round(c);}
+function systemQuote(odds,k,stake){
+  const n=odds.length,lines=systemLineCount(n,k),per=stake/lines,idx=Array.from({length:k},(_,i)=>i);let total=0;
+  while(true){total+=per*idx.reduce((p,i)=>p*Number(odds[i]),1);let i=k-1;while(i>=0&&idx[i]===n-k+i)i--;if(i<0)break;idx[i]++;for(let j=i+1;j<k;j++)idx[j]=idx[j-1]+1;}
+  return {lines,perLine:per,potential:total};
+}
+function systemPickerHtml(){
+  const n=slip.length;let options='';for(let k=2;k<n;k++)options+='<option value="'+k+'"'+(k===slipSystem?' selected':'')+'>Sistem '+k+'/'+n+' · '+systemLineCount(n,k)+' kombinime</option>';
+  return '<div class="systemPicker"><label for="systemSize">Sistemi</label><select id="systemSize">'+options+'</select></div>';
+}
+$('slipModeTabs')?.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;slipSystem=b.id==='systemSlipTab'&&slip.length>=3?slip.length-1:null;renderSlip();});
+$('slipbody').addEventListener('change',e=>{if(e.target.id!=='systemSize')return;slipSystem=Number(e.target.value);renderSlip();});
 function renderSlip(){
   syncSelectedMarketButtons();
   refreshSlipState();
   const validSlip=slip.filter(x=>!x.invalid&&Number.isFinite(Number(x.odd))&&Number(x.odd)>1),total=validSlip.reduce((a,x)=>a*Number(x.odd),1),has=slip.length>0,hasInvalid=slip.some(x=>x.invalid),hasChanged=slip.some(x=>x.oddsChanged);
   $('slipcount').textContent=slip.length;$('selCount').textContent=slip.length;$('totalOdds').textContent=validSlip.length?total.toFixed(2):'0.00';$('slipTopOdds').textContent=validSlip.length?total.toFixed(2):'0.00';$('mobileSlipCount').textContent=slip.length;$('mobileSlipOdds').textContent=validSlip.length?total.toFixed(2):'0.00';$('mobileSlipBar').classList.toggle('show',has||!!pendingTicket);
   $('betslip').classList.toggle('betslip-empty',!has&&!pendingTicket);const systemTab=$('systemSlipTab'),modeTabs=$('slipModeTabs');if(systemTab)systemTab.hidden=slip.length<3;if(modeTabs)modeTabs.classList.toggle('has-system',slip.length>=3);
+  if(slip.length<3||pendingTicket)slipSystem=null;else if(slipSystem!=null&&slipSystem>=slip.length)slipSystem=slip.length-1;
+  if(modeTabs){modeTabs.querySelector('button:not(#systemSlipTab)')?.classList.toggle('active',slipSystem==null);systemTab?.classList.toggle('active',slipSystem!=null);}
+  if(slipSystem!=null&&validSlip.length===slip.length)$('totalOdds').textContent=systemLineCount(slip.length,slipSystem)+' kombinime';
   const placeLabel=$('place').firstChild;if(placeLabel?.nodeType===3)placeLabel.nodeValue='Vendos ';
   updatePotential();$('place').classList.toggle('enabled',has&&!!user&&!hasInvalid&&!pendingTicket);
   $('betMsg').textContent=pendingTicket?`Biletë #${pendingTicket.id} është në pritje të pranimit nga Qendra.`:(hasChanged?'Koeficientët ndryshuan. Prano vlerat e reja për të vendosur bastin.':(hasInvalid?'Një ose më shumë koeficientë nuk janë më aktivë.':(user?'Vendos shumën dhe luaj bastin.':'Kyçu për të luajtur bastin.')));
@@ -635,6 +653,7 @@ function renderSlip(){
 
   let body='';
   if(pendingTicket){const offer=pendingTicket.offer;body+=`<div class="pick ticketPending"><div class="leagueName">Biletë #${pendingTicket.id} • NË PRITJE</div>${pendingTicket.selections.map(p=>{const proposed=offer?.offers?.find(x=>Number(x.id)===Number(p.id));const odds=proposed?`<span class="offerOdds"><span class="oldOfferOdd">${Number(p.odd).toFixed(2)}</span><span class="newOfferOdd">${Number(proposed.odd).toFixed(2)}</span></span>`:`<span class="pickodd">${Number(p.odd)>1?Number(p.odd).toFixed(2):"Mbyllur"}</span>`;return `<div class="game">${esc(p.home)}<br>${esc(p.away)} ${odds}</div><div class="marketName">${esc(p.market||'Fulltime Result')} • ${esc(p.key||p.selection||'')}</div>`}).join('')}${offer?`<div class="offerBox"><b>Qendra ka bërë ofertë të re</b><br>Odds: ${Number(offer.totalOdds).toFixed(2)} · Fitimi i mundshëm: €${Number(offer.potentialWin).toFixed(2)}<div><button data-user-offer="accept">Prano ofertën</button><button data-user-offer="reject">Refuzo ofertën</button></div></div>`:''}<div class="reservedNote">Shuma €${Number(pendingTicket.stake).toFixed(2)} është rezervuar deri në pranimin ose anulimin e biletës.</div></div>`}
+  if(has&&slipSystem!=null)body+=systemPickerHtml();
   if(has)body+=slip.map((p,i)=>{
     const odds=p.invalid?oddsLockIcon():(p.oddsChanged?`<span class="oldOdd">${Number(p.previousOdd).toFixed(2)}</span><span class="pickodd updatedOdd">${Number(p.odd).toFixed(2)}</span>`:`<span class="pickodd">${Number(p.odd).toFixed(2)}</span>`);
     return `<div class="pick ${p.invalid?'invalidPick':''} ${p.oddsChanged?'oddsChangedPick':''}"><button type="button" class="remove" data-remove="${i}" aria-label="Hiq ${esc(p.home||'ndeshjen')} nga skedina">×</button><div class="leagueName">${esc(p.league)}</div><div class="game">${esc(p.home)}<br>${esc(p.away)} <span class="pickOdds">${odds}</span>${p.invalid?'<span class="invalidMark">✕</span>':''}</div><div class="marketName">${esc(p.market||'Fulltime Result')} • ${esc(p.key)}${p.invalid?` · ${esc(p.invalidReason)}`:''}</div></div>`
@@ -660,7 +679,7 @@ function removeSlipSelection(event){
 $('slipbody').addEventListener('pointerdown',removeSlipSelection);
 $('slipbody').addEventListener('click',removeSlipSelection);
 
-function updatePotential(){const stake=Number($('stake').value||0),valid=slip.filter(x=>!x.invalid),odds=valid.reduce((a,x)=>a*Number(x.odd),1),potential=stake>0&&valid.length?(stake*odds).toFixed(2):'0.00';$('potential').textContent=potential;const placePotential=$('placePotential');if(placePotential)placePotential.textContent=stake>0&&valid.length?`Fitimi ${potential}`:''}
+function updatePotential(){const stake=Number($('stake').value||0),valid=slip.filter(x=>!x.invalid),odds=valid.reduce((a,x)=>a*Number(x.odd),1),system=slipSystem!=null&&valid.length===slip.length&&slip.length>=3,potential=stake>0&&valid.length?(system?systemQuote(valid.map(x=>x.odd),slipSystem,stake).potential:stake*odds).toFixed(2):'0.00';$('potential').textContent=potential;const placePotential=$('placePotential');if(placePotential)placePotential.textContent=stake>0&&valid.length?`Fitimi ${potential}`:''}
 function oddHtml(g,key,val,old){const raw=val&&typeof val==='object'?val.odd:val;const l=lock(raw),sel=slip.some(x=>String(x.gameId)===String(g.id)&&x.key===key&&String(x.marketId)===String(parseOdds(g.odd)[key]?.marketId||''));return `<button class="odd ${l?'locked':''} ${sel?'selected':''}" ${l?'disabled':''} data-game="${esc(g.id)}" data-key="${key}" data-odd="${esc(raw??'')}">${l?oddsLockIcon():Number(raw).toFixed(2)}</button>`}
 let sportsCatalogRows=[],homeExtras={featured:[],main:[],live:[]},sportsHomeTab='home';
 async function sportsList(path){const r=await fetch('/api/sports-catalog/'+path,{signal:AbortSignal.timeout(15000)}),d=await SportsbookApi.readJson(r);if(!r.ok||!Array.isArray(d))throw Error(d.error||'Lista nuk u ngarkua.');return d;}
@@ -1255,6 +1274,7 @@ function renderMyBetCard(b){
     </button>
     <div class="betbody">
       ${details}
+      ${b.system_size?`<div class="mybetSystem">Sistem ${Number(b.system_size)}/${selections.length} · ${systemLineCount(selections.length,Number(b.system_size))} kombinime</div>`:''}
       <div class="mybetTotals">
         <div><span>Shuma</span><strong>EURO ${Number(b.stake||0).toFixed(2)}</strong></div>
         <div><span>${status==='won'?'Fitimi':'Fitimi'}</span><strong>${status==='won'?payout.toFixed(2):potential.toFixed(2)}</strong></div>
@@ -1370,7 +1390,8 @@ async function placeBet(){
   const stake=Number($('stake').value);if(!Number.isFinite(stake)||stake<.01){showSlipMessage('Vendos një shumë të vlefshme.');return}
   if(placeBtn){placeBtn.dataset.busy='1';placeBtn.disabled=true;placeBtn.setAttribute('aria-busy','true');}
   renderOddsAcceptance();
-  const requestBody=JSON.stringify({stake,selections:slip.map(p=>({gameId:p.gameId,gameApiId:p.gameApiId||'',league:p.league,home:p.home,away:p.away,market:p.market||'Fulltime Result',marketType:p.marketType||'',marketId:p.marketId||'',specialValue:p.specialValue||'',selection:p.key,coefId:p.coefId,odd:p.odd,eventTime:p.eventTime}))});
+  if(slipSystem!=null&&new Set(slip.map(p=>String(p.gameId))).size!==slip.length){showSlipMessage('Sistemi lejon vetëm një zgjedhje për ndeshje.');if(placeBtn){placeBtn.dataset.busy='';placeBtn.disabled=false;placeBtn.removeAttribute('aria-busy');}return;}
+  const requestBody=JSON.stringify({stake,...(slipSystem!=null?{system:slipSystem}:{}),selections:slip.map(p=>({gameId:p.gameId,gameApiId:p.gameApiId||'',league:p.league,home:p.home,away:p.away,market:p.market||'Fulltime Result',marketType:p.marketType||'',marketId:p.marketId||'',specialValue:p.specialValue||'',selection:p.key,coefId:p.coefId,odd:p.odd,eventTime:p.eventTime}))});
   if(!lastBetRequest||lastBetRequest.body!==requestBody)lastBetRequest={body:requestBody,key:crypto.randomUUID()};
   try{const r=await sessionFetch('/api/bets',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,'Idempotency-Key':lastBetRequest.key},body:requestBody});const d=await SportsbookApi.readJson(r);if(!r.ok){if(d.code==='BET_LIMIT_EXCEEDED'&&Number.isFinite(d.limitAmount)){showSlipLimit(d.limitAmount,d.limitKind);return;}if(Array.isArray(d.invalidSelections)){for(const inv of d.invalidSelections){const p=slip.find(x=>String(x.gameId)===String(inv.gameId)&&(inv.coefId?String(x.coefId)===String(inv.coefId):String(x.key)===String(inv.selection)));if(p){p.invalid=true;p.invalidReason=inv.reason||'Koeficienti nuk është më aktiv.'}}}if(Array.isArray(d.oddsChanged)){for(const ch of d.oddsChanged){const p=slip.find(x=>String(x.gameId)===String(ch.gameId)&&(ch.coefId?String(x.coefId)===String(ch.coefId):String(x.key)===String(ch.selection)));if(p){p.previousOdd=Number(p.odd);p.odd=Number(ch.newOdd);p.currentOdd=Number(ch.newOdd);p.serverQuoted=true;p.oddsChanged=true;p.invalid=false;p.invalidReason=''}}}if(d.oddsChanged?.length&&!d.invalidSelections?.length)oddsConfirmationRequested=true;renderSlip();if(d.oddsChanged?.length&&!d.invalidSelections?.length)return;throw Error(d.error||'Koeficienti u përditësua. Luaje bastin përsëri me vlerën e re.')}lastBetRequest=null;user.balance=d.balance;user.reservedBalance=d.reservedBalance||0;pendingTicket=d.status==='accepted'?null:{id:d.betId,stake,odds:d.totalOdds,selections:slip.map(p=>({...p}))};slip=[];$('stake').value='';setAuthState(user);renderSlip();if(d.status==='accepted')showSlipMessage(`Biletë #${d.betId} u pranua automatikisht.`,'ok');if(d.status!=='accepted')pollPendingTicket(d.betId)}catch(e){showSlipMessage(e.message)}finally{if(placeBtn){placeBtn.dataset.busy='0';placeBtn.disabled=false;placeBtn.removeAttribute('aria-busy');}renderOddsAcceptance();}
 }

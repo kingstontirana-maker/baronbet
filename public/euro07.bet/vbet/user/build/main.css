@@ -1001,3 +1001,10 @@ html.poker-open,html.poker-open body{overflow:hidden}
 
 .live-detail-option.locked{cursor:not-allowed;background:#19231f;color:#93a39a}.live-detail-option.locked:hover{background:#19231f}.live-detail-option.locked strong{display:flex}
 .match .matchinfo[data-home-match]{cursor:pointer}.match .matchinfo[data-home-match]:hover .team{color:#fff}
+
+/* System bets */
+#slipModeTabs button.active{color:#fff;box-shadow:inset 0 -2px 0 #00b78b}
+.systemPicker{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #2a3a32;background:#0f1a15}
+.systemPicker label{font-size:12px;color:#9fb3a8;font-weight:700}
+.systemPicker select{flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid #2f5242;background:#13241c;color:#fff;font:600 12px system-ui,sans-serif}
+.mybetSystem{padding:6px 10px;font-size:12px;font-weight:700;color:#5ff2c4}
