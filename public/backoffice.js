@@ -3,7 +3,21 @@ localStorage.removeItem('sportsbook_token'); // Discard legacy persistent creden
 
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',shield:'M12 22s9-4 9-11V5l-9-3-9 3v6c0 7 9 11 9 11 M8 12l3 3 5-6',tree:'M12 3v6 M5 14v-5h14v5 M3 14h4v5H3z M17 14h4v5h-4z M10 1h4v4h-4z',ticket:'M4 3h16v6a3 3 0 0 0 0 6v6H4v-6a3 3 0 0 0 0-6V3 M13 6v2 M13 11v2 M13 16v2',live:'M2 12h4l3-8 6 16 3-8h4',risk:'M12 3 2 21h20L12 3 M12 9v5 M12 18h.01',wallet:'M3 6h17v15H3V6 M3 6V3h14v3 M16 11h6v6h-6z M18 14h.01',chart:'M3 3v18h18 M7 16v-5 M12 16V7 M17 16V4',key:'M14 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M9 14l-7 7 M3 20l-1-3 M6 17l-1-3 M16 8h.01',audit:'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',arrow:'M5 12h14 M14 7l5 5-5 5',plus:'M12 5v14 M5 12h14',refresh:'M20 7V3l-4 4 M20 7a8 8 0 1 0 0 10 M20 3h-4',calendar:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',check:'M5 12l4 4L19 6',server:'M3 3h18v7H3z M3 14h18v7H3z M6 6h.01 M6 17h.01',logout:'M9 3H3v18h6 M9 12h12 M17 8l4 4-4 4'};
+const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',shield:'M12 22s9-4 9-11V5l-9-3-9 3v6c0 7 9 11 9 11 M8 12l3 3 5-6',tree:'M12 3v6 M5 14v-5h14v5 M3 14h4v5H3z M17 14h4v5h-4z M10 1h4v4h-4z',ticket:'M4 3h16v6a3 3 0 0 0 0 6v6H4v-6a3 3 0 0 0 0-6V3 M13 6v2 M13 11v2 M13 16v2',live:'M2 12h4l3-8 6 16 3-8h4',risk:'M12 3 2 21h20L12 3 M12 9v5 M12 18h.01',wallet:'M3 6h17v15H3V6 M3 6V3h14v3 M16 11h6v6h-6z M18 14h.01',chart:'M3 3v18h18 M7 16v-5 M12 16V7 M17 16V4',key:'M14 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M9 14l-7 7 M3 20l-1-3 M6 17l-1-3 M16 8h.01',audit:'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',arrow:'M5 12h14 M14 7l5 5-5 5',plus:'M12 5v14 M5 12h14',refresh:'M20 7V3l-4 4 M20 7a8 8 0 1 0 0 10 M20 3h-4',calendar:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',check:'M5 12l4 4L19 6',server:'M3 3h18v7H3z M3 14h18v7H3z M6 6h.01 M6 17h.01',logout:'M9 3H3v18h6 M9 12h12 M17 8l4 4-4 4',
+ dashboard:'M3 3h7v9H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 16h7v5H3z',
+ football:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 7.5l4 2.9-1.5 4.7h-5L8 10.4z M12 7.5V2.6 M16 10.4l4.6-1.6 M14.5 15.1l2.8 4 M9.5 15.1l-2.8 4 M8 10.4 3.4 8.8',
+ ticketCheck:'M4 3h16v6a3 3 0 0 0 0 6v6H4v-6a3 3 0 0 0 0-6V3 M8.5 12l2.5 2.5 4.5-5',
+ briefcase:'M3 7h18v13H3z M8 7V4h8v3 M3 13h18 M11 13v2h2v-2',
+ idcard:'M3 5h18v14H3z M9 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M5.5 17a3.5 3.5 0 0 1 7 0 M15 10h3 M15 14h3',
+ bell:'M6 9a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8 M10.3 21a2 2 0 0 0 3.4 0',
+ monitor:'M2 4h20v13H2z M8 21h8 M12 17v4 M5 11h3l2-4 3 7 2-3h4',
+ broadcast:'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M7.8 7.8a6 6 0 0 0 0 8.4 M16.2 7.8a6 6 0 0 1 0 8.4 M4.9 4.9a10 10 0 0 0 0 14.2 M19.1 4.9a10 10 0 0 1 0 14.2',
+ dice:'M4 4h16v16H4z M8.5 7.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M15.5 7.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M12 10.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M8.5 14.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M15.5 14.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4',
+ spade:'M12 3C9 7 4 9.5 4 13.5a3.5 3.5 0 0 0 6.5 1.8L9 21h6l-1.5-5.7A3.5 3.5 0 0 0 20 13.5C20 9.5 15 7 12 3',
+ rules:'M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8 11l1.5 1.5L12 10 M14 11h3 M8 16l1.5 1.5L12 15 M14 16h3',
+ sliders:'M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4',
+ lock:'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2.5',
+ history:'M3 12a9 9 0 1 0 3-6.7 M3 4v5h5 M12 7v5l3.5 2'};
 const icon=name=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.grid}"/></svg>`;
 const labels={center:'Qendra',operator:'Operator',partner:'Partner',admin:'Administrator',senior:'Senior',supermanager:'Senior (legacy)',manager:'Manager',agent:'Agjent',user:'User'};
 const children={center:['partner','operator'],partner:['admin'],admin:['senior'],senior:['manager'],supermanager:['manager'],manager:['agent'],agent:['user']};
@@ -25,28 +39,28 @@ const pendingTransfers=new Map();
 const can=permission=>permissions.has(permission);
 let sessionToken=sessionStorage.getItem('sportsbook_token')||'';
 const modules=[
-  {key:'dashboard',title:'Pasqyra e platformës',nav:'Pasqyra',description:'Një pamje e qartë e aktivitetit, financave dhe rrjetit tuaj.',icon:'grid',permission:'reports.view',group:'PËRMBLEDHJA'},
-  {key:"sport-competitions",title:"Sport & Competitions",nav:"Sport & Competitions",description:"Organizimi i turnamenteve dhe kufizimet për bastet.",icon:"grid",center:true,group:"MENAXHIMI"},
-  {key:'ticket-accept',title:'Ticket Accept',nav:'Ticket Accept',description:'Biletat në pritje · Prematch dhe Live',icon:'ticket',permission:'bets.view',operator:true},
+  {key:'dashboard',title:'Pasqyra e platformës',nav:'Pasqyra',description:'Një pamje e qartë e aktivitetit, financave dhe rrjetit tuaj.',icon:'dashboard',permission:'reports.view',group:'PËRMBLEDHJA'},
+  {key:"sport-competitions",title:"Sport & Competitions",nav:"Sport & Competitions",description:"Organizimi i turnamenteve dhe kufizimet për bastet.",icon:"football",center:true,group:"MENAXHIMI"},
+  {key:'ticket-accept',title:'Ticket Accept',nav:'Ticket Accept',description:'Biletat në pritje · Prematch dhe Live',icon:'ticketCheck',permission:'bets.view',operator:true},
   {key:'user-management',title:'User Management',nav:'User Management',description:'Llogaritë, stafi dhe struktura e rrjetit në një vend.',icon:'users',permission:'users.view',center:true,group:'MENAXHIMI'},
-  {key:'partners',title:'Partnerët',nav:'Partnerët',description:'Menaxhoni partnerët dhe hyni në rrjetin e secilit.',icon:'users',permission:'users.view',center:true,group:'MENAXHIMI I RRJETIT'},
+  {key:'partners',title:'Partnerët',nav:'Partnerët',description:'Menaxhoni partnerët dhe hyni në rrjetin e secilit.',icon:'briefcase',permission:'users.view',center:true,group:'MENAXHIMI I RRJETIT'},
   {key:'operators',title:'Operatorët e Qendrës',nav:'Operatorët',description:'Llogaritë e stafit operacional dhe akseset e tyre.',icon:'shield',permission:'users.view',center:true},
-  {key:'accounts',title:'Llogaritë',nav:'Llogaritë',description:'Llogaritë brenda strukturës suaj, të organizuara sipas rolit.',icon:'users',permission:'users.view'},
+  {key:'accounts',title:'Llogaritë',nav:'Llogaritë',description:'Llogaritë brenda strukturës suaj, të organizuara sipas rolit.',icon:'idcard',permission:'users.view'},
   {key:'network',title:'Hierarkia e rrjetit',nav:'Rrjeti',description:'Eksploroni marrëdhëniet dhe strukturën e çdo dege.',icon:'tree',permission:'users.view'},
   {key:'bets',title:'Menaxhimi i biletave',nav:'Biletat',description:'Kontrolloni biletat, propozoni koeficientë dhe administroni rezultatet.',icon:'ticket',permission:'bets.view',group:'OPERACIONET'},
-  {key:'notifications',title:'Njoftimet e platformës',nav:'Njoftime',description:'Probleme të identifikuara automatikisht dhe historiku i tyre.',icon:'audit',center:true},
-  {key:'api-monitor',title:'API Monitor',nav:'API Monitor',description:'Live requests, response times and connection health.',icon:'live',center:true},
-  {key:'live',title:'Monitorimi live',nav:'Live',description:'Ndeshjet aktive dhe gjendja e furnizimit me të dhëna.',icon:'live',permission:'bets.view'},
+  {key:'notifications',title:'Njoftimet e platformës',nav:'Njoftime',description:'Probleme të identifikuara automatikisht dhe historiku i tyre.',icon:'bell',center:true},
+  {key:'api-monitor',title:'API Monitor',nav:'API Monitor',description:'Live requests, response times and connection health.',icon:'monitor',center:true},
+  {key:'live',title:'Monitorimi live',nav:'Live',description:'Ndeshjet aktive dhe gjendja e furnizimit me të dhëna.',icon:'broadcast',permission:'bets.view'},
   {key:'risk',title:'Risk & ekspozim',nav:'Risk Management',description:'Monitoroni detyrimet e hapura dhe përqendrimin e ekspozimit.',icon:'risk',permission:'risk.view'},
   {key:'finance',title:'Financat',nav:'Financat',description:'Balancat, transferimet dhe historiku financiar në një vend.',icon:'wallet',permission:'wallet.view',group:'FINANCA & RAPORTIM'},
-  {key:'casino',title:'Casino',nav:'Casino',description:'Seancat e lojërave slot, GGR dhe seancat që kërkojnë verifikim.',icon:'wallet',center:true},
-  {key:'poker',title:'Poker',nav:'Poker',description:'Seancat e poker-it (klorpoker), transferimet dhe seancat që kërkojnë verifikim.',icon:'wallet',center:true},
+  {key:'casino',title:'Casino',nav:'Casino',description:'Seancat e lojërave slot, GGR dhe seancat që kërkojnë verifikim.',icon:'dice',center:true},
+  {key:'poker',title:'Poker',nav:'Poker',description:'Seancat e poker-it (klorpoker), transferimet dhe seancat që kërkojnë verifikim.',icon:'spade',center:true},
   {key:'reports',title:'Raportet',nav:'Raportet',description:'Analizoni rezultatet e platformës për periudhën e zgjedhur.',icon:'chart',permission:'reports.view'},
   {key:'permissions',title:'Rolet & permissions',nav:'Permissions',description:'Përcaktoni saktësisht çfarë mund të bëjë çdo llogari.',icon:'key',permission:'permissions.manage',center:true,group:'ADMINISTRIMI'},
-  {key:'platform-rules',title:'Rregullat e lojës',nav:'Rregullat e lojës',description:'Kombinimet e lejuara në një biletë dhe koha maksimale në pritje.',icon:'settings',center:true},
-  {key:'audit',title:'Regjistri i auditimit',nav:'Audit Logs',description:'Historiku i veprimeve administrative dhe ndryshimeve financiare.',icon:'audit',permission:'audit.view'},
-  {key:'configuration',title:'Konfigurimi i pranimit',nav:'Konfigurime',description:'Rregulla të veçanta për pranimin automatik të biletave Live dhe Prematch.',icon:'settings',operator:true,permission:'bets.accept'},
-  {key:'security',title:'Siguria e llogarisë',nav:'Siguria',description:'Menaxhoni fjalëkalimin, kontrolloni sesionet dhe hyrjet tuaja.',icon:'settings'}
+  {key:'platform-rules',title:'Rregullat e lojës',nav:'Rregullat e lojës',description:'Kombinimet e lejuara në një biletë dhe koha maksimale në pritje.',icon:'rules',center:true},
+  {key:'audit',title:'Regjistri i auditimit',nav:'Audit Logs',description:'Historiku i veprimeve administrative dhe ndryshimeve financiare.',icon:'history',permission:'audit.view'},
+  {key:'configuration',title:'Konfigurimi i pranimit',nav:'Konfigurime',description:'Rregulla të veçanta për pranimin automatik të biletave Live dhe Prematch.',icon:'sliders',operator:true,permission:'bets.accept'},
+  {key:'security',title:'Siguria e llogarisë',nav:'Siguria',description:'Menaxhoni fjalëkalimin, kontrolloni sesionet dhe hyrjet tuaja.',icon:'lock'}
 ];
 const allowed=m=>(!m.permission||can(m.permission))&&(!m.center||me.role==='center')&&(!m.operator||me.role==='operator');
 function notice(text,error=false){$('message').textContent=text;$('message').className='notice'+(error?' error':'');$('message').hidden=!text;}
