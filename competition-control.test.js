@@ -24,6 +24,9 @@ test('API hierarchy, persisted limits, inherited checks and removal',async()=>{
  const custom=await call('POST /api/center/competition-groups',{}, {name:'Favorites',sportId:'1',tournamentIds:['3']});
  const listing=await call('GET /api/center/competitions',{}, {},{kind:'group',parent:'1'});assert.equal(listing.items[0].id,custom.id);assert.equal(listing.items[1].name,'England');
  assert.equal((await call('GET /api/center/competitions',{}, {},{kind:'tournament',parent:custom.id})).items[0].id,'3');
+ // Once in a Center group, the tournament is listed there only and cannot join another group.
+ assert.equal((await call('GET /api/center/competitions',{}, {},{kind:'tournament',parent:'2'})).items.length,0);
+ {let status=200,result;await routes.get('POST /api/center/competition-groups')({params:{},body:{name:'Again',sportId:'1',tournamentIds:['3']},query:{},user:{id:1}},{status:n=>{status=n;return {json:r=>result=r};},json:r=>result=r});assert.equal(status,400);assert.match(result.error,/tashmë në grupin "Favorites"/);}
  await call('PUT /api/center/competitions/:kind/:id',{kind:'custom-group',id:custom.id},{blocked:true,maxStake:null,maxPayout:null});
  // The tournament has a status of its own, so the blocked group above it does not apply.
  control.check([{gameId:4}],1,2,9);
