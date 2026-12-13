@@ -998,3 +998,6 @@ body:not(.player-account) .shell{grid-template-columns:226px minmax(0,1fr)}
 .poker-layer{position:fixed;inset:0;z-index:2147483000;background:#000}
 .poker-layer iframe{display:block;width:100%;height:100%;border:0}
 html.poker-open,html.poker-open body{overflow:hidden}
+
+.live-detail-option.locked{cursor:not-allowed;background:#19231f;color:#93a39a}.live-detail-option.locked:hover{background:#19231f}.live-detail-option.locked strong{display:flex}
+.match .matchinfo[data-home-match]{cursor:pointer}.match .matchinfo[data-home-match]:hover .team{color:#fff}

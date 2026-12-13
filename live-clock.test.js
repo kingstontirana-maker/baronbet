@@ -48,7 +48,7 @@ test('live selections wait for a completed click instead of the start of scrolli
 
 test('slow feeds share one request and navigation aborts the previous request',async()=>{
   const requests=[];
-  const ctx=vm.createContext({AbortController,setTimeout,clearTimeout,mode:'live',selectedPrematchLeague:'',sportsHomeTab:'home',loadOnce:signal=>new Promise(resolve=>{requests.push({signal,resolve});})});
+  const ctx=vm.createContext({AbortController,setTimeout,clearTimeout,mode:'live',selectedPrematchLeague:'',sportsHomeTab:'home',selectedSport:'soccer',loadOnce:signal=>new Promise(resolve=>{requests.push({signal,resolve});})});
   vm.runInContext(source.slice(source.indexOf('let pageLoad='),source.indexOf('async function loadOnce(')),ctx);
   const first=ctx.load();for(let i=0;i<100;i++)assert.equal(ctx.load(),first);
   assert.equal(requests.length,1);
@@ -104,4 +104,22 @@ test('unchanged samples and rendering cannot keep a stale clock running',()=>{
   assert.equal(run('getLiveClock({id:1})'),'32:12');
   run("syncLiveClock({id:1,current_minute:'32:00',api_status:2})");
   assert.equal(run('getLiveClock({id:1})'),'32:00');
+});
+
+test('a market or price missing from one refresh stays listed with a lock instead of vanishing',()=>{
+  const ctx=vm.createContext({Date});
+  vm.runInContext(source.slice(source.indexOf('const liveMarketsSeen=new Map();'),source.indexOf('function marketOrderValue(')),ctx);
+  const opt=(market_id,id,odd,extra={})=>({market_id,market:'M'+market_id,market_option:'o'+id,market_option_id:id,odd,...extra});
+  const first=ctx.mergeSeenMarkets('9',[[opt(1,11,'1.5'),opt(1,12,'2.5')],[opt(2,21,'3.0')]]);
+  assert.equal(first.length,2);
+  const second=ctx.mergeSeenMarkets('9',[[opt(1,11,'1.6')]]);
+  assert.equal(second.length,2,'market 2 is kept');
+  const m1=second.find(g=>g[0].market_id===1),m2=second.find(g=>g[0].market_id===2);
+  assert.equal(JSON.stringify(m1.map(o=>[o.market_option_id,o.odd])),JSON.stringify([[11,'1.6'],[12,null]]),'missing price is locked in its place');
+  assert.equal(m2[0].odd,null,'missing market is locked');
+  const third=ctx.mergeSeenMarkets('9',[[opt(1,11,'1.6'),opt(1,12,'2.4')],[opt(2,21,'3.1')]]);
+  assert.equal(third.flat().map(o=>o.odd).join(),'1.6,2.4,3.1','prices return when the feed sends them again');
+  // Player markets have no option id; each player is told apart by its row id.
+  const players=ctx.mergeSeenMarkets('10',[[{market_id:5,market:'Shenon',market_option:'A',market_option_id:null,id:'901',odd:'4'},{market_id:5,market:'Shenon',market_option:'B',market_option_id:null,id:'902',odd:'6'}]]);
+  assert.equal(players[0].length,2);
 });

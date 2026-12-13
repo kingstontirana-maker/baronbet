@@ -141,7 +141,9 @@ function parseOdds(s){const o={1:null,X:null,2:null};if(typeof s!=='string')retu
 function oddsLockIcon(){return '<svg class="odds-lock-icon" viewBox="0 0 24 24" role="img" aria-label="Koeficient i bllokuar"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>'}
 function lock(v){const n=Number(v);return v==null||v===''||v==='-'||!Number.isFinite(n)||n<=1}
 function hasLiveSummaryOdds(g){return Object.values(parseOdds(g?.odd)).some(info=>info&&!lock(info.odd))}
-function sportOf(g){const s=((g.sport_name||g.sport||g.category||'')+'').toLowerCase();if(/basket/.test(s))return'basketball';if(/tennis/.test(s))return'tennis';if(/baseball/.test(s))return'baseball';if(/american/.test(s))return'american';if(/ping|table tennis/.test(s))return'pingpong';return'soccer'}
+const SPORT_KEYS={1:'soccer',2:'basketball',3:'baseball',5:'tennis',12:'american',18:'pingpong'};
+const SPORT_IDS={soccer:'1',basketball:'2',baseball:'3',tennis:'5',american:'12',pingpong:'18'};
+function sportOf(g){if(SPORT_KEYS[g?.sport_id])return SPORT_KEYS[g.sport_id];const s=((g.sport_name||g.sport||g.category||'')+'').toLowerCase();if(/basket/.test(s))return'basketball';if(/tennis/.test(s))return'tennis';if(/baseball/.test(s))return'baseball';if(/american/.test(s))return'american';if(/ping|table tennis/.test(s))return'pingpong';return'soccer'}
 function visible(g){const t=searchText((g.name||'')+' '+(g.home_team||'')+' '+(g.away_team||'')+' '+(g.league||''));return(!query||t.includes(query))&&(!activeLeague||String(g.league||'')===activeLeague)&&(selectedSport==='all'||selectedSport==='popular'||sportOf(g)===selectedSport)}
 function updateLeagues(data){const ls=[...new Set((data||[]).map(g=>g.league||'Competition'))].sort();$('leagueFilter').innerHTML='<option value="">All competitions</option>'+ls.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');$('leagueFilter').value=activeLeague}
 function addPick(g,key,val){
@@ -206,6 +208,28 @@ function refreshDetailSlipState(groups,gameId){
     p.currentOdd=p.odd;
     p.oddsChanged=true;
   }
+}
+const liveMarketsSeen=new Map();
+const MARKET_MEMORY_MS=15*60*1000;
+const marketKey=g=>{const m=g[0]||{};return String(m.market_id??'')+'|'+String(m.special_value??'')+'|'+String(m.market??'').trim();};
+const optionKey=o=>String(o.market_option_id??o.id??String(o.market_option??'').trim());
+const lockedCopy=o=>({...o,odd:null});
+function mergeSeenMarkets(id,groups){
+  const now=Date.now(),seen=liveMarketsSeen.get(id)||new Map(),present=new Set(),out=[];
+  for(const group of groups){
+    const key=marketKey(group);present.add(key);
+    const prev=seen.get(key),keys=new Set(group.map(optionKey));
+    const merged=prev?[...group,...prev.group.filter(o=>!keys.has(optionKey(o))).map(lockedCopy)]:group.slice();
+    if(prev){const order=new Map(prev.group.map((o,i)=>[optionKey(o),i]));merged.sort((a,b)=>(order.get(optionKey(a))??1e6)-(order.get(optionKey(b))??1e6));}
+    seen.set(key,{group:merged,at:now});out.push(merged);
+  }
+  for(const [key,entry] of seen){
+    if(present.has(key))continue;
+    if(now-entry.at>MARKET_MEMORY_MS){seen.delete(key);continue;}
+    out.push(entry.group.map(lockedCopy));
+  }
+  liveMarketsSeen.set(id,seen);
+  return out;
 }
 function marketOrderValue(v){return v==null||v===''?9999999:Number(v)||9999999}
 let displayedLiveDetailId=null,liveMarketCategory='Kryesore';
@@ -328,13 +352,14 @@ function renderLiveMarketPanel(game, groups, loading=false, error=''){
   for(const group of marketGroups){
     const m=group[0]||{};
     const marketName=(String(m.market||'Market').trim()||'Market')+cornerMarketSuffix(m,game.id);
-    const opts=group.filter(x=>x&&Number.isFinite(Number(x.odd))&&Number(x.odd)>1);
+    const opts=group.filter(Boolean);
     if(!opts.length)continue;
     const columns=Math.min(Math.max(opts.length,1),3);
     html+=`<section class="live-detail-market"><div class="live-detail-market-head"><span>${esc(marketName)}</span>${m.special_value!=null&&m.special_value!==''?`<em>${esc(m.special_value)}</em>`:''}</div><div class="live-detail-options" style="grid-template-columns:repeat(${columns},minmax(0,1fr))">`;
     for(const option of opts){
-      const selected=slip.some(x=>String(x.gameId)===String(game.id)&&String(x.coefId)===String(option.market_option_id));
-      html+=`<button class="live-detail-option ${selected?'selected':''}" data-live-market-game="${esc(game.id)}" data-live-market-option="${esc(option.market_option_id??'')}" data-live-market-id="${esc(option.market_id??'')}"><span>${esc(String(option.market_option||'').trim()||'—')}</span><strong>${Number(option.odd).toFixed(2)}</strong></button>`;
+      const optionId=String(option.market_option_id??option.id??''),selected=slip.some(x=>String(x.gameId)===String(game.id)&&String(x.marketId)===String(option.market_id??'')&&String(x.coefId)===optionId);
+      if(lock(option.odd)){html+=`<button class="live-detail-option locked" disabled><span>${esc(String(option.market_option||'').trim()||'—')}</span><strong>${oddsLockIcon()}</strong></button>`;continue;}
+      html+=`<button class="live-detail-option ${selected?'selected':''}" data-live-market-game="${esc(game.id)}" data-live-market-option="${esc(optionId)}" data-live-market-id="${esc(option.market_id??'')}"><span>${esc(String(option.market_option||'').trim()||'—')}</span><strong>${Number(option.odd).toFixed(2)}</strong></button>`;
     }
     html+='</div></section>';
   }
@@ -382,7 +407,7 @@ function bindLiveDetail(){
       e.preventDefault();e.stopPropagation();
       const g=findLiveGame(optionBtn.dataset.liveMarketGame);
       const groups=liveMarketsCache.get(String(optionBtn.dataset.liveMarketGame))||[];
-      const option=groups.flat().find(x=>String(x.market_option_id)===String(optionBtn.dataset.liveMarketOption)&&String(x.market_id)===String(optionBtn.dataset.liveMarketId));
+      const option=groups.flat().find(x=>String(x.market_option_id??x.id??'')===String(optionBtn.dataset.liveMarketOption)&&String(x.market_id)===String(optionBtn.dataset.liveMarketId));
       if(g&&option)addMarketPick(g,option);
     }
   };
@@ -432,18 +457,21 @@ async function refreshLiveMarkets(game,force=false){
         if(liveMarketRequestSeq.get(id)!==seq)return liveMarketsCache.get(id)||null;
         // Empty/partial responses are transient; never replace known-good markets with them.
         if(Array.isArray(data)){
-          liveMarketsCache.set(id,groups);
-          refreshDetailSlipState(groups,id);
+          const merged=mergeSeenMarkets(id,groups);
+          liveMarketsCache.set(id,merged);
+          refreshDetailSlipState(merged,id);
           renderSlip();
-          if(openLiveGameId===id)renderLiveMarketPanel(game,groups,false);
-          return groups;
+          if(openLiveGameId===id)renderLiveMarketPanel(game,merged,false);
+          return merged;
         }
         throw Error('Empty live market response');
       }catch(e){if(attempt<2)await new Promise(res=>setTimeout(res,250*(attempt+1)));}
     }
     // Do not leave unverified prices actionable after failed refreshes.
-    liveMarketsCache.delete(id);refreshDetailSlipState([],id);renderSlip();
-    const knownGood=null;
+    const known=liveMarketsCache.get(id);
+    const knownGood=Array.isArray(known)&&known.length?known.map(g=>g.map(lockedCopy)):null;
+    if(knownGood)liveMarketsCache.set(id,knownGood);else liveMarketsCache.delete(id);
+    refreshDetailSlipState([],id);renderSlip();
     if(openLiveGameId===id){
       if(knownGood?.length)renderLiveMarketPanel(game,knownGood,false);
       else renderLiveMarketPanel(game,[],false,'retry');
@@ -749,7 +777,7 @@ function render(data,reset=true){
     html+=`<section class="league"><div class="leaguehead"><div class="name">${esc(league)}</div></div><div class="matchgrid">`;
     for(const g of items){
       const o=parseOdds(g.odd),time=[g.game_date,g.game_time].filter(Boolean).join(' ');
-      html+=`<div class="match"><div class="matchinfo"><div class="teams"><div class="team">${esc(g.home_team||g.name||'')}</div><div class="team">${esc(g.away_team||'')}</div></div><div class="meta"><span>${esc(time)}</span><span>${esc(g.count_options?g.count_options+' >':'')}</span></div></div>${oddHtml(g,'1',o['1'])}${oddHtml(g,'X',o.X)}${oddHtml(g,'2',o['2'])}</div>`
+      html+=`<div class="match"><div class="matchinfo" data-home-match="${esc(g.id)}" role="button" tabindex="0" aria-label="Hap marketet: ${esc((g.home_team||g.name||'')+' – '+(g.away_team||''))}"><div class="teams"><div class="team">${esc(g.home_team||g.name||'')}</div><div class="team">${esc(g.away_team||'')}</div></div><div class="meta"><span>${esc(time)}</span><span>${esc(g.count_options?g.count_options+' >':'')}</span></div></div>${oddHtml(g,'1',o['1'])}${oddHtml(g,'X',o.X)}${oddHtml(g,'2',o['2'])}</div>`
     }
     html+='</div></section>'
   }
@@ -767,7 +795,7 @@ function bindOdds(){
     e.preventDefault();e.stopPropagation();
     const g=cache.find(x=>String(x.id)===String(b.dataset.game));
     if(g)addPick(g,b.dataset.key,b.dataset.odd);
-  };
+  };  content.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-home-match]')){e.preventDefault();openHomeMatch(e.target.dataset.homeMatch);}};
 }
 
 function renderLive(data,reset=false){
@@ -824,7 +852,7 @@ function warmLiveSnapshot(){
 function cancelPageLoad(){if(pageLoad){pageLoad.controller.abort();pageLoad=null;}clearTimeout(livePaintTimer);livePaintTimer=null;}
 function load(){
   if(mode==='mybets'||(mode==='home'&&sportsHomeTab==='category'))return Promise.resolve();
-  const key=[mode,selectedPrematchLeague,sportsHomeTab].join(':');
+  const key=[mode,selectedPrematchLeague,sportsHomeTab,mode==='live'?selectedSport:''].join(':');
   if(pageLoad?.key===key)return pageLoad.promise;
   if(pageLoad)pageLoad.controller.abort();
   const controller=new AbortController(),request={key,controller};
@@ -837,7 +865,7 @@ function load(){
 function pruneLiveCaches(){
   const keep=new Set(cache.map(g=>String(g.id)));if(openLiveGameId)keep.add(String(openLiveGameId));
   for(const pick of slip)keep.add(String(pick.gameId));
-  for(const map of [liveClockState,liveClockRevision,liveMarketsCache])for(const key of map.keys())if(!keep.has(String(key)))map.delete(key);
+  for(const map of [liveClockState,liveClockRevision,liveMarketsCache,liveMarketsSeen])for(const key of map.keys())if(!keep.has(String(key)))map.delete(key);
 }
 function queueLivePaint(){
   if(livePaintTimer!==null)return;
@@ -849,7 +877,7 @@ function queueLivePaint(){
     renderSlip();
   },250);
 }
-async function loadOnce(signal){if(mode==='finance'||mode==='mybets'||mode==='casino')return;const sequence=++liveLoadSequence,revisions=new Map(liveClockRevision);try{const liveMode=mode==='live'||mode==='livematch';const pageKey=selectedPrematchLeague||'today';const extras=!liveMode&&!selectedPrematchLeague&&sportsHomeTab==='home'?Promise.allSettled([sportsList('main-matches'),sportsList('home-live'),sportsList('featured')]):null;const r=await fetch(liveMode?'/api/livegames?ts='+Date.now():(selectedPrematchLeague?'/api/sports-catalog/league-games/'+selectedPrematchLeague:'/api/prematch')+'?ts='+Date.now(),{signal});if(!r.ok)throw Error('HTTP '+r.status);const d=await SportsbookApi.readJson(r);const rows=Array.isArray(d)?d:[];if(sequence!==liveLoadSequence)return;if(liveMode){for(const row of rows){const id=String(row.id),latest=findLiveGame(id);if(latest&&(liveClockRevision.get(id)||0)!==(revisions.get(id)||0)){row.current_minute=latest.current_minute??latest.game_time;row.result=latest.result;}}rows.forEach(g=>syncLiveClock(g,true));cache=rows;rememberLiveSnapshot(rows);pruneLiveCaches();updateLeagues(cache);if(mode==='livematch'){const g=findLiveGame(openLiveGameId);if(g){const existing=liveMarketsCache.get(String(openLiveGameId));if(existing?.length)renderLiveMarketPanel(g,existing,false);refreshLiveMarkets(g,true);}}else{renderLive(cache,false)}}else{sportsPageCache.set(pageKey,rows);render(rows);warmLiveSnapshot();if(extras)extras.then(extra=>{if(sequence!==liveLoadSequence||mode!=='home'||sportsHomeTab!=='home')return;homeExtras={featured:extra[2].status==='fulfilled'?extra[2].value:homeExtras.featured,main:extra[0].status==='fulfilled'?extra[0].value:homeExtras.main,live:extra[1].status==='fulfilled'?extra[1].value:homeExtras.live};render(rows);renderSlip();}).catch(error=>{console.error('Home sections could not render:',error);if(sequence===liveLoadSequence&&mode==='home'&&$('content').querySelector('.sports-loading')){$('content').innerHTML='<div class="emptySlip" role="status">Ndeshjet nuk mund të shfaqen. <button id="retryFeed">Provo përsëri</button></div>';$('retryFeed').onclick=()=>setMode('home');}})}renderSlip();if(!liveMode)$('status').textContent='PREMATCH • '+new Date().toLocaleTimeString('sq-AL');else if(mode==='livematch')$('status').textContent='LIVE MATCH • Real-time'}catch(e){if(sequence!==liveLoadSequence)return;console.error('Match feed failed:',e);if($('content').querySelector('.sports-loading')){$('content').innerHTML='<div class="emptySlip" role="status">Lidhja me furnizimin po vonon. <button id="retryFeed" type="button">Provo përsëri</button></div>';$('retryFeed').onclick=()=>load();}$('status').textContent=(mode==='live'||mode==='livematch')?'LIVE • Feed offline':'Feed error'}}
+async function loadOnce(signal){if(mode==='finance'||mode==='mybets'||mode==='casino')return;const sequence=++liveLoadSequence,revisions=new Map(liveClockRevision);try{const liveMode=mode==='live'||mode==='livematch';const pageKey=selectedPrematchLeague||'today';const extras=!liveMode&&!selectedPrematchLeague&&sportsHomeTab==='home'?Promise.allSettled([sportsList('main-matches'),sportsList('home-live'),sportsList('featured')]):null;const liveSport=mode==='livematch'?String(liveMatchSportId||'1'):(SPORT_IDS[selectedSport]||'1');const r=await fetch(liveMode?'/api/livegames?sport='+liveSport+'&ts='+Date.now():(selectedPrematchLeague?'/api/sports-catalog/league-games/'+selectedPrematchLeague:'/api/prematch')+'?ts='+Date.now(),{signal});if(!r.ok)throw Error('HTTP '+r.status);const d=await SportsbookApi.readJson(r);const rows=Array.isArray(d)?d:[];if(sequence!==liveLoadSequence)return;if(liveMode){for(const row of rows){const id=String(row.id),latest=findLiveGame(id);if(latest&&(liveClockRevision.get(id)||0)!==(revisions.get(id)||0)){row.current_minute=latest.current_minute??latest.game_time;row.result=latest.result;}}rows.forEach(g=>syncLiveClock(g,true));cache=rows;rememberLiveSnapshot(rows);pruneLiveCaches();updateLeagues(cache);if(mode==='livematch'){const g=findLiveGame(openLiveGameId);if(g){const existing=liveMarketsCache.get(String(openLiveGameId));if(existing?.length)renderLiveMarketPanel(g,existing,false);refreshLiveMarkets(g,true);}}else{renderLive(cache,false)}}else{sportsPageCache.set(pageKey,rows);render(rows);warmLiveSnapshot();if(extras)extras.then(extra=>{if(sequence!==liveLoadSequence||mode!=='home'||sportsHomeTab!=='home')return;homeExtras={featured:extra[2].status==='fulfilled'?extra[2].value:homeExtras.featured,main:extra[0].status==='fulfilled'?extra[0].value:homeExtras.main,live:extra[1].status==='fulfilled'?extra[1].value:homeExtras.live};render(rows);renderSlip();}).catch(error=>{console.error('Home sections could not render:',error);if(sequence===liveLoadSequence&&mode==='home'&&$('content').querySelector('.sports-loading')){$('content').innerHTML='<div class="emptySlip" role="status">Ndeshjet nuk mund të shfaqen. <button id="retryFeed">Provo përsëri</button></div>';$('retryFeed').onclick=()=>setMode('home');}})}renderSlip();if(!liveMode)$('status').textContent='PREMATCH • '+new Date().toLocaleTimeString('sq-AL');else if(mode==='livematch')$('status').textContent='LIVE MATCH • Real-time'}catch(e){if(sequence!==liveLoadSequence)return;console.error('Match feed failed:',e);if($('content').querySelector('.sports-loading')){$('content').innerHTML='<div class="emptySlip" role="status">Lidhja me furnizimin po vonon. <button id="retryFeed" type="button">Provo përsëri</button></div>';$('retryFeed').onclick=()=>load();}$('status').textContent=(mode==='live'||mode==='livematch')?'LIVE • Feed offline':'Feed error'}}
 function applyLiveCoefs(payload){if(mode!=='live'&&mode!=='livematch')return;if(!payload||payload.game_id==null)return;const g=findLiveGame(payload.game_id);if(!g)return;const map={};(payload.coefs||[]).forEach(c=>{map[String(c.coef_id)]=String(c.odd)});if(typeof g.odd==='string'){g.odd=g.odd.split(',').map(part=>{const p=part.split('|');if(p.length>=4&&map[String(p[0])]!==undefined)p[1]=map[String(p[0])];return p.join('|')}).join(',')}if(payload.current_result!=null)g.result=payload.current_result;if(payload.current_minute!=null){g.current_minute=payload.current_minute;syncLiveClock(g);liveClockRevision.set(String(g.id),(liveClockRevision.get(String(g.id))||0)+1);}queueLivePaint()}
 function applyLiveGame(payload){
   if(mode!=='live'&&mode!=='livematch')return;
@@ -860,7 +888,7 @@ function applyLiveGame(payload){
   const key=liveGameId(item);
   if(item.current_minute!=null||item.game_time!=null)liveClockRevision.set(String(item.id),(liveClockRevision.get(String(item.id))||0)+1);
   const i=cache.findIndex(x=>liveGameId(x)===key);
-  if(i<0){const added={...item,current_minute:item.current_minute??item.game_time};cache.push(added);syncLiveClock(added)}
+  if(i<0)return;
   else{
     const prev=cache[i];
     const merged={...prev,...item};
@@ -938,7 +966,7 @@ function setMode(m,{fromHash=false}={}){
   if(m==='live'){
     $('sportsbar').style.display='flex';
     $('sportsbar').innerHTML=[['⚽','Futboll','soccer'],['🏀','Basketboll','basketball'],['🎾','Tenis','tennis'],['🏈','Futboll Amerikan','american'],['🏸','Badminton','badminton']].map(s=>`<button class="sport ${s[2]==='soccer'?'active':''}" data-sport="${s[2]}"><span class="ico">${sportIcon(s[2],s[0])}</span><span>${s[1]}</span></button>`).join('');
-    document.querySelectorAll('.sport').forEach(b=>b.onclick=()=>{document.querySelectorAll('.sport').forEach(x=>x.classList.remove('active'));b.classList.add('active');selectedSport=b.dataset.sport;renderLive(cache)});
+    document.querySelectorAll('.sport').forEach(b=>b.onclick=()=>{document.querySelectorAll('.sport').forEach(x=>x.classList.remove('active'));b.classList.add('active');selectedSport=b.dataset.sport;cache=cache.filter(g=>sportOf(g)===selectedSport);renderLive(cache,true);load();});
     if(liveSnapshot&&Date.now()-liveSnapshot.at<15000){
       cache=liveSnapshot.rows.map(row=>({...row}));renderLive(cache);$('status').textContent='LIVE • Po përditësohen koeficientët…';
     }
