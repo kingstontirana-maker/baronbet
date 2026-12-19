@@ -82,11 +82,11 @@ function createPlatformRules({run,get,all,tx,now}){
  function read(){const row=get('SELECT * FROM platform_rules WHERE id=1');return {rules:validate(JSON.parse(row.config)),version:Number(row.version),updatedAt:row.updated_at};}
  const check=(selections,totalOdds)=>checkTicket(read().rules,selections,totalOdds);
  // Pending tickets older than the configured time are refused and the stake is released.
- function expirePending(onRejected=()=>{}){
-  const minutes=read().rules.pendingTimeoutMinutes;if(!minutes)return [];
-  const cutoff=new Date(Date.parse(now())-minutes*60000).toISOString();
+ function expirePending(onRejected=()=>{},shouldReject=()=>null){
+  const minutes=read().rules.pendingTimeoutMinutes;
+  const cutoff=minutes?new Date(Date.parse(now())-minutes*60000).toISOString():null;
   const expired=[];
-  for(const b of all("SELECT id FROM bets WHERE status='pending' AND datetime(created_at)<=datetime(?) ORDER BY id LIMIT 200",[cutoff])){
+  for(const b of (minutes?all("SELECT id FROM bets WHERE status='pending' AND datetime(created_at)<=datetime(?) ORDER BY id LIMIT 200",[cutoff]):[])){
    const done=tx(()=>{const bet=get('SELECT * FROM bets WHERE id=?',[b.id]);if(!bet||bet.status!=='pending')return null;
     const u=get('SELECT reserved_balance FROM users WHERE id=?',[bet.user_id]);const reserved=Math.round((Number(u.reserved_balance)-Number(bet.stake))*100)/100;
     run('UPDATE users SET reserved_balance=? WHERE id=?',[Math.max(0,reserved),bet.user_id]);
@@ -95,6 +95,20 @@ function createPlatformRules({run,get,all,tx,now}){
     try{run("UPDATE bet_offers SET status='expired' WHERE bet_id=? AND status='pending'",[bet.id]);}catch(_){}
     run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,'ticket_timeout_rejected','bet',bet.id,JSON.stringify({minutes})]);
     return {betId:Number(bet.id),userId:Number(bet.user_id)};});
+   if(done){expired.push(done);onRejected(done);}
+  }
+  // Also sweep pending tickets whose event or market has since been closed.
+  for(const b of all("SELECT id FROM bets WHERE status='pending' ORDER BY id LIMIT 500")){
+   const legs=all('SELECT * FROM bet_selections WHERE bet_id=?',[b.id]);
+   const reason=legs.map(shouldReject).find(Boolean);if(!reason)continue;
+   const done=tx(()=>{const bet=get('SELECT * FROM bets WHERE id=?',[b.id]);if(!bet||bet.status!=='pending')return null;
+    const u=get('SELECT reserved_balance FROM users WHERE id=?',[bet.user_id]);const reserved=Math.round((Number(u?.reserved_balance||0)-Number(bet.stake))*100)/100;
+    run('UPDATE users SET reserved_balance=? WHERE id=?',[Math.max(0,reserved),bet.user_id]);
+    run("UPDATE bets SET status='rejected',reserved=0,settled_at=? WHERE id=? AND status='pending'",[now(),bet.id]);
+    run("UPDATE bet_selections SET result_status='rejected' WHERE bet_id=?",[bet.id]);
+    try{run("UPDATE bet_offers SET status='expired' WHERE bet_id=? AND status='pending'",[bet.id]);}catch(_){}
+    run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,'ticket_market_closed_rejected','bet',bet.id,JSON.stringify({reason})]);
+    return {betId:Number(bet.id),userId:Number(bet.user_id),reason};});
    if(done){expired.push(done);onRejected(done);}
   }
   return expired;

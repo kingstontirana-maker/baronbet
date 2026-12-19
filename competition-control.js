@@ -232,6 +232,14 @@ function create({run,get,all,tx,now,proxy,onNewTournaments=()=>{},onTournamentsG
   }
   return {hold,delay};
  }
+ // Return the rule closure reason for an existing selection without applying stake limits.
+ // Pending tickets use this when a Center closes a competition or market after placement.
+ function closedReason(pick){
+  const p=policy((pick.acceptanceType??pick.acceptance_type)==='live'?'live':'pre');
+  const event=String(pick.game_id??pick.gameId),key=marketKey(pick.market);
+  const status=worst(p.status.get('event|'+event),key?p.status.get('event-market|'+event+'|'+key):undefined);
+  return status==='closed'?'Ndeshja ose marketi nuk ofrohet më për baste.':null;
+ }
  // Network-wide closed/blocked elements, kept in memory for filtering the player feeds.
  // Built separately for prematch and live, since live may override statuses and settings.
  function policy(mode='pre'){
@@ -570,6 +578,6 @@ function create({run,get,all,tx,now,proxy,onNewTournaments=()=>{},onTournamentsG
   }catch(e){res.status(400).json({error:e.message});}});
   app.delete('/api/center/competitions/:kind/:id',auth,(req,res)=>{try{const groupId=scopeOf(req);tx(()=>{if(groupId)run('DELETE FROM user_group_competition_rules WHERE group_id=? AND kind=? AND id=?',[groupId,req.params.kind,req.params.id]);else run('DELETE FROM competition_rules WHERE kind=? AND id=?',[req.params.kind,req.params.id]);run('INSERT INTO audit_log(actor_id,action,target_type,details) VALUES(?,?,?,?)',[req.user.id,'competition_limit_removed','competition',JSON.stringify({...req.params,groupId:groupId||null})]);});cache=null;res.json({ok:true});}catch(e){res.status(400).json({error:e.message});}});
  }
- return {mount,remember,check,price,filter:{games,markets,catalog,coefs},invalidate:()=>{cache=null;}};
+ return {mount,remember,check,closedReason,price,filter:{games,markets,catalog,coefs},invalidate:()=>{cache=null;}};
 }
 module.exports={create,validateRule,validateParams,paramsOf,adjustOdds,enforce,marketKey,STATUSES,TICKET_TYPES,LIMIT_KEYS};
