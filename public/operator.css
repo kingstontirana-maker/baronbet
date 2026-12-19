@@ -93,3 +93,53 @@
 @media(max-width:1200px){.operator-workspace main{padding:16px}.operator-columns{gap:12px}.operator-lane-tickets{padding:10px}.operator-chain{margin-left:0;width:100%}.operator-selection{gap:7px;padding:10px}.operator-ticket-totals{gap:5px;padding:10px}.operator-ticket-totals strong{font-size:11px}}
 @media(max-width:900px){.operator-columns{grid-template-columns:1fr}.operator-lane{max-height:none}.operator-workspace .topbar{padding:0 16px}}
 @media(max-width:760px){.operator-workspace .main-shell{margin-left:0}.operator-workspace main{padding:16px 12px}.operator-workspace .sidebar{width:170px}.operator-workspace .page-heading{margin-bottom:12px}.operator-workspace h1{font-size:22px}.operator-status{font-size:10px}.operator-filters{grid-template-columns:1fr 1fr;padding:10px 12px}.operator-search{grid-column:1/-1}.operator-filters input,.operator-filters select,.operator-bulk input{font-size:16px;height:38px}.operator-ticket-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.operator-selection{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.operator-result,.operator-selection-odd{display:flex;align-items:center;gap:6px}.operator-lane-tickets{max-height:none}.operator-ticket-actions button{min-height:44px}.operator-bulk{padding:0 12px 10px}}
+/* Full-screen operator desk */
+.operator-queue .topbar{display:flex;height:48px;padding:0 14px;border:0;border-bottom:1px solid #dfe6ec}
+.operator-queue .topbar-right,.operator-queue .breadcrumb{display:none}
+.operator-queue .mobile-toggle{display:inline-grid;background:#edf2f5;color:#263b4e}
+.operator-queue .sidebar{transform:translateX(-100%);transition:transform .2s ease;z-index:40;width:250px;padding:22px 16px 0}
+.operator-queue .sidebar.open{transform:translateX(0)}
+.operator-queue .main-shell{margin-left:0}
+.operator-queue main{height:calc(100dvh - 48px);max-width:none;padding:10px 14px 8px;display:flex;flex-direction:column;overflow:hidden}
+.operator-queue .page-heading,.operator-queue .operator-status,.operator-queue .page-footer,.operator-queue #message:not(.error){display:none}
+.operator-queue #content{flex:1;min-height:0;overflow:hidden}
+.operator-ticket-workspace{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:12px;align-items:stretch}
+.operator-panel-grid{height:100%;min-height:0;grid-template-columns:repeat(2,minmax(360px,1fr));gap:12px;align-items:stretch;overflow:auto}
+.operator-config-panel{display:flex;flex-direction:column;min-height:0;max-height:100%;border-radius:9px}
+.operator-config-panel>header{height:54px;flex:none;padding:0 16px}
+.operator-config-panel h2{font-size:19px}
+.operator-panel-filters{min-height:68px;flex:none;align-items:center;gap:10px;padding:10px 14px}
+.operator-panel-filters label{font-size:12px;min-width:100px;gap:6px;color:#526375}
+.operator-panel-filters select,.operator-panel-filters input{height:38px;padding:7px 10px;font-size:14px}
+.operator-range input{min-width:75px}
+.operator-panel-tickets{flex:1;min-height:0;max-height:none;overflow:auto;padding:12px}
+.operator-panel-tickets .operator-ticket{margin-bottom:12px;border-radius:8px}
+.operator-panel-tickets .operator-ticket-head{padding:11px 14px;font-size:12px}
+.operator-panel-tickets .operator-ticket-head a{font-size:14px}
+.operator-panel-tickets .operator-ticket-totals{padding:10px 13px;gap:10px}
+.operator-panel-tickets .operator-ticket-totals small,.operator-panel-tickets .operator-result small,.operator-panel-tickets .operator-selection-odd small{font-size:10px}
+.operator-panel-tickets .operator-ticket-totals strong{font-size:14px}
+.operator-panel-tickets .operator-selection{grid-template-columns:minmax(0,1.5fr) minmax(0,1.2fr) 68px 55px;gap:9px;padding:12px 13px;font-size:13px}
+.operator-panel-tickets .operator-match strong,.operator-panel-tickets .operator-market strong,.operator-panel-tickets .operator-market span,.operator-panel-tickets .operator-result strong,.operator-panel-tickets .operator-selection-odd strong{font-size:13px}
+.operator-panel-tickets .operator-match small{font-size:11px}
+.operator-panel-tickets .operator-ticket-actions button{min-height:46px;font-size:14px}
+.operator-panel-empty{font-size:14px}
+.operator-recent{position:relative;top:auto;width:76px;max-height:none;height:100%;border-radius:8px;display:flex;flex-direction:column;align-items:stretch}
+.operator-recent>header{height:42px;flex:none;justify-content:center;padding:0}
+.operator-recent>header>div{display:none}
+.operator-recent>header:before{content:'↻';font-size:20px;color:#456174}
+.operator-recent>header button{position:absolute;inset:0;opacity:0;width:100%;height:42px}
+.operator-recent #operatorRecentRows{flex:1;max-height:none;overflow:auto}
+.operator-recent-row{min-height:52px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+.operator-recent-row strong,.operator-recent-row>span:nth-of-type(2),.operator-recent-row small{display:none}
+.operator-recent-status{font-size:8px;padding:3px 4px;max-width:68px;overflow:hidden;text-overflow:ellipsis}
+.operator-recent-row:after{content:attr(data-stake);font-size:10px;color:#263b4e;font-weight:700}
+.operator-filter-remove{width:28px;height:28px;border-radius:5px;background:#fff0ef;color:#b74d48;font-size:18px;line-height:1}
+.operator-filter-option{display:flex!important;grid-template-columns:20px 1fr;align-items:center;gap:10px!important;padding:10px 12px;border:1px solid #e5ebf0;border-radius:7px;font-size:14px!important;color:#33495f!important}
+.operator-filter-option input{width:18px;height:18px;margin:0}
+.operator-queue .page-actions{gap:10px}
+.operator-queue .page-actions .button{height:40px;font-size:14px}
+.operator-queue .page-heading{display:flex;margin:0;min-height:48px;flex:none;align-items:center}
+.operator-queue .page-heading>div:first-child{display:none}
+@media(max-width:1050px){.operator-panel-grid{grid-template-columns:1fr 1fr}.operator-panel-tickets .operator-selection{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.operator-panel-tickets .operator-result,.operator-panel-tickets .operator-selection-odd{display:flex;align-items:center;gap:8px}}
+@media(max-width:760px){.operator-queue main{padding:8px;height:calc(100dvh - 48px)}.operator-ticket-workspace{grid-template-columns:minmax(0,1fr) 62px;gap:7px}.operator-panel-grid{grid-template-columns:1fr;grid-auto-rows:minmax(420px,1fr)}.operator-panel-filters{align-items:stretch}.operator-panel-filters label{min-width:42%;}.operator-recent{width:62px}.operator-recent-row{min-height:48px}.operator-panel-tickets .operator-ticket-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
