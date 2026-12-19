@@ -141,5 +141,26 @@
 .operator-queue .page-actions .button{height:40px;font-size:14px}
 .operator-queue .page-heading{display:flex;margin:0;min-height:48px;flex:none;align-items:center}
 .operator-queue .page-heading>div:first-child{display:none}
-@media(max-width:1050px){.operator-panel-grid{grid-template-columns:1fr 1fr}.operator-panel-tickets .operator-selection{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.operator-panel-tickets .operator-result,.operator-panel-tickets .operator-selection-odd{display:flex;align-items:center;gap:8px}}
-@media(max-width:760px){.operator-queue main{padding:8px;height:calc(100dvh - 48px)}.operator-ticket-workspace{grid-template-columns:minmax(0,1fr) 62px;gap:7px}.operator-panel-grid{grid-template-columns:1fr;grid-auto-rows:minmax(420px,1fr)}.operator-panel-filters{align-items:stretch}.operator-panel-filters label{min-width:42%;}.operator-recent{width:62px}.operator-recent-row{min-height:48px}.operator-panel-tickets .operator-ticket-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1050px){.operator-panel-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-panel-tickets .operator-selection{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.operator-panel-tickets .operator-result,.operator-panel-tickets .operator-selection-odd{display:flex;align-items:center;gap:8px}}
+@media(max-width:760px){.operator-queue main{padding:8px;height:calc(100dvh - 48px)}.operator-ticket-workspace{grid-template-columns:minmax(0,1fr) 180px;gap:7px}.operator-panel-grid{grid-template-columns:repeat(3,minmax(220px,1fr));grid-auto-rows:minmax(0,1fr)}.operator-panel-filters{align-items:stretch}.operator-panel-filters label{min-width:42%;}.operator-recent{width:180px}.operator-recent-row{min-height:62px}.operator-panel-tickets .operator-ticket-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Match the reference: three event panels share one horizontal work area and the latest-ticket queue stays in its own side column. */
+.operator-ticket-workspace{grid-template-columns:minmax(0,1fr) 205px}
+.operator-panel-grid{grid-template-columns:repeat(3,minmax(0,1fr));overflow:auto}
+.operator-panel-grid{grid-auto-flow:column;grid-template-columns:none;grid-template-rows:minmax(0,1fr);grid-auto-columns:max(205px,calc((100% - 24px)/3))}
+.operator-recent{width:auto}
+.operator-recent>header{height:48px;justify-content:space-between;padding:0 10px}
+.operator-recent>header>div{display:block;text-align:left}
+.operator-recent>header small{font-size:9px}
+.operator-recent>header h2{font-size:15px}
+.operator-recent>header:before{display:none}
+.operator-recent>header button{position:static;opacity:1;width:30px;height:30px}
+.operator-recent-filters{display:grid;gap:6px;padding:8px;border-bottom:1px solid #e9edf1}
+.operator-recent-filters select{height:32px;padding:4px 7px;font-size:11px}
+.operator-recent-row{min-height:60px;align-items:stretch;text-align:left;padding:8px 9px;gap:3px}
+.operator-recent-row strong,.operator-recent-row>span:nth-of-type(2),.operator-recent-row small{display:block}
+.operator-recent-row strong{font-size:11px}
+.operator-recent-row>span:nth-of-type(2){font-size:10px}
+.operator-recent-row b{align-self:flex-end;font-size:11px;color:#263b4e}
+.operator-recent-row:after{display:none}
+@media(max-width:900px){.operator-ticket-workspace{grid-template-columns:minmax(0,1fr) 180px}.operator-panel-grid{grid-template-columns:none;grid-auto-flow:column;grid-template-rows:minmax(0,1fr);grid-auto-columns:max(205px,calc((100% - 24px)/3))}}
+@media(max-width:760px){.operator-ticket-workspace{grid-template-columns:minmax(0,1fr) 170px}.operator-panel-grid{grid-template-columns:none;grid-auto-flow:column;grid-template-rows:minmax(0,1fr);grid-auto-columns:max(200px,calc((100% - 24px)/3))}.operator-recent{width:auto}}
