@@ -15,6 +15,7 @@ const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',users:
  dice:'M4 4h16v16H4z M8.5 7.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M15.5 7.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M12 10.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M8.5 14.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4 M15.5 14.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4',
  spade:'M12 3C9 7 4 9.5 4 13.5a3.5 3.5 0 0 0 6.5 1.8L9 21h6l-1.5-5.7A3.5 3.5 0 0 0 20 13.5C20 9.5 15 7 12 3',
  rules:'M9 3h6v3H9z M7 4.5H5V21h14V4.5h-2 M8 11l1.5 1.5L12 10 M14 11h3 M8 16l1.5 1.5L12 15 M14 16h3',
+ pencil:'M4 20h4L19 9l-4-4L4 16v4 M13 7l4 4',
  sliders:'M4 6h9 M17 6h3 M15 4v4 M4 12h3 M11 12h9 M9 10v4 M4 18h11 M19 18h1 M17 16v4',
  lock:'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2.5',
  history:'M3 12a9 9 0 1 0 3-6.7 M3 4v5h5 M12 7v5l3.5 2'};
@@ -238,110 +239,180 @@ function selectionStatusButtons(b,s){
  const selected=s.resultStatus||s.result_status||'pending';
  return '<span class="selection-status-buttons" role="group" aria-label="Rezultati i përzgjedhjes">'+[['won','Fituese','✓'],['pending','Në pritje','◷'],['lost','Humbëse','×']].map(([status,label,symbol])=>'<button type="button" class="selection-status-icon '+status+'" data-selection-status="'+status+'" data-bet-id="'+Number(b.id)+'" data-selection-id="'+Number(s.id)+'" title="'+label+'" aria-label="'+label+'" aria-pressed="'+(selected===status)+'">'+symbol+'</button>').join('')+'</span>';
 }
-function operatorTicketCard(b,games,alert){
-  const selections=b.selections||[],kind=operatorTicketKind(b),kindLabel={prematch:'Prematch',live:'Live',mixed:'E përzier',unknown:'Tip i pakonfirmuar'}[kind];
-  const chain=[b.supermanager_username,b.agent_username,b.username||'#'+b.user_id].filter(Boolean).map(esc).join(' → ');
-  return `<article class="operator-ticket ${Number(b.potential_win)>=alert?'win-alert':''}" data-operator-ticket="${b.id}">
-    <header class="operator-ticket-head"><a href="#/ticket/${b.id}">${esc(b.ticket_code||'T-'+b.id)}</a><time>${esc(date(b.created_at))}</time><span class="operator-owner"><span class="operator-chain">${chain}</span><strong class="operator-repeat ${Number(b.repeatCount)>3?'repeat-high':'repeat-normal'}" title="Ky përdorues ka luajtur të njëjtin kombinim të plotë ndeshjesh dhe marketesh ${Number(b.repeatCount)||1} herë" aria-label="Bileta e përsëritur ${Number(b.repeatCount)||1} herë">${Number(b.repeatCount)||1}</strong></span></header>
-    <div class="operator-ticket-totals"><div><small>LLOJI</small><strong>${b.system_size?'Sistem '+Number(b.system_size)+'/'+selections.length:selections.length===1?'Single':'Multi'} · ${kindLabel}</strong></div><div><small>SHUMA</small><strong>${money(b.stake)}</strong></div><div><small>KOEFICIENTI</small><strong>${Number(b.total_odds).toFixed(2)}</strong></div><div><small>FITIMI I MUNDSHËM</small><strong>${money(b.potential_win)}</strong></div></div>
-    ${b.autoReviewReason?'<div class="operator-offer-status">Shqyrtim manual: '+esc(b.autoReviewReason)+'</div>':''}
-    ${b.offer?.status==='pending'?'<div class="operator-offer-status">Oferta është dërguar · në pritje të përgjigjes së lojtarit</div>':''}
-    <div class="operator-selection-list">${selections.map(s=>{const g=games.get(String(s.gameId??s.game_id)),type=s.acceptanceType||s.acceptance_type||'unknown';return `<div class="operator-selection"><div class="operator-match"><span class="operator-type ${type==='live'?'is-live':''}">${type==='live'?'Live':type==='prematch'?'Prematch':'Pa tip'}</span><strong>${esc(s.home||s.home_team)} – ${esc(s.away||s.away_team)}</strong><small>${esc(s.league||'')} ${s.eventTime||s.event_time?' · '+esc(date(s.eventTime||s.event_time)):''}</small></div><div class="operator-market"><strong>${esc(s.market)}</strong><span>${esc(s.selection)}</span></div><div class="operator-result"><small>REZULTATI</small><strong>${g?esc(g.result||'—'):'—'}</strong>${g?.current_minute!=null?`<span>${esc(g.current_minute)}</span>`:''}</div><div class="operator-selection-odd"><small>ODD</small><strong>${Number(s.odd)>1?Number(s.odd).toFixed(2):"Mbyllur"}</strong>${selectionStatusButtons(b,s)}</div></div>`;}).join('')}</div>
-    <footer class="operator-ticket-actions">${can('bets.accept')?`<button class="operator-accept" data-operator-action="accept" data-ticket-id="${b.id}">${icon('check')} Prano</button>`:''}${can('bets.offer_odds')?`<button class="operator-offer" data-operator-action="offer" data-ticket-id="${b.id}">Oferto</button>`:''}${can('bets.cancel')?`<button class="operator-refuse" data-operator-action="cancel" data-ticket-id="${b.id}">Refuzo</button>`:''}</footer></article>`;
+function operatorTicketCard(b,games,alert=Infinity){
+  const selections=b.selections||[],kind=operatorTicketKind(b),kindLabel={prematch:'Prematch',live:'Live',mixed:'Live + Prematch',unknown:'Pa tip'}[kind];
+  const chain=[b.supermanager_username,b.agent_username].filter(Boolean).map(esc).join(' › '),repeats=Number(b.repeatCount)||1;
+  const kindClass=kind==='prematch'?'prematch':'live',form=b.system_size?'Sistem '+Number(b.system_size)+'/'+selections.length:selections.length===1?'Single':'Multi · '+selections.length;
+  const selectionRow=s=>{
+    const g=games.get(String(s.gameId??s.game_id)),live=(s.acceptanceType||s.acceptance_type)==='live',odd=Number(s.odd),now=Number(s.currentOdd);
+    const moved=now>1&&odd>1&&Math.abs(now-odd)>.0001?`<em class="${now>odd?'up':'down'}" title="Koeficienti i tregut tani">tani ${now.toFixed(2)}</em>`:'';
+    const result=g?`<b class="od-score">${esc(g.result||'—')}${g.current_minute!=null?` <i>${esc(g.current_minute)}</i>`:''}</b>`:'';
+    return `<li class="od-leg"><div class="od-leg-main"><strong>${live?'<i class="od-live-dot" title="Live"></i>':''}${esc(s.home||s.home_team)} – ${esc(s.away||s.away_team)}${result}</strong><span>${esc(s.market)}: <b>${esc(s.selection)}</b></span><small>${esc(s.league||'')}${s.eventTime||s.event_time?' · '+esc(date(s.eventTime||s.event_time)):''}</small></div><div class="od-leg-side"><span class="od-odd">${odd>1?odd.toFixed(2):'Mbyllur'}${moved}</span>${selectionStatusButtons(b,s)}</div></li>`;
+  };
+  return `<article class="od-ticket ${kindClass} ${Number(b.potential_win)>=alert?'is-alert':''}" data-operator-ticket="${Number(b.id)}">
+    <header><div><a href="#/ticket/${Number(b.id)}">${esc(b.ticket_code||'T-'+b.id)}</a><span class="od-kind ${kindClass}">${kindLabel}</span></div><time>${esc(date(b.created_at))}</time></header>
+    <div class="od-owner"><strong>${esc(b.username||'#'+b.user_id)}</strong>${chain?`<span>${chain}</span>`:''}<b class="od-repeat ${repeats>3?'high':''}" title="Ky përdorues ka luajtur të njëjtin kombinim ${repeats} herë" aria-label="Kombinimi i luajtur ${repeats} herë">${repeats}×</b></div>
+    <dl class="od-totals"><div><dt>Lloji</dt><dd>${form}</dd></div><div><dt>Shuma</dt><dd>${money(b.stake)}</dd></div><div><dt>Koeficienti</dt><dd>${Number(b.total_odds).toFixed(2)}</dd></div><div><dt>Fitimi</dt><dd>${money(b.potential_win)}</dd></div></dl>
+    ${b.autoReviewReason?`<p class="od-note">Shqyrtim manual: ${esc(b.autoReviewReason)}</p>`:''}${b.offer?.status==='pending'?'<p class="od-note">Oferta u dërgua · në pritje të lojtarit</p>':''}
+    <ul class="od-legs">${selections.map(selectionRow).join('')}</ul>
+    <footer>${can('bets.accept')?`<button type="button" class="od-accept" data-operator-action="accept" data-ticket-id="${Number(b.id)}">Prano</button>`:''}${can('bets.offer_odds')?`<button type="button" class="od-offer" data-operator-action="offer" data-ticket-id="${Number(b.id)}">Oferto</button>`:''}${can('bets.cancel')?`<button type="button" class="od-refuse" data-operator-action="cancel" data-ticket-id="${Number(b.id)}">Refuzo</button>`:''}</footer></article>`;
 }
+// ---- Operator ticket desk: Prematch and Live panels (plus any the operator creates) on the
+// left, Latest Tickets on the right. Panels and their filters are saved on this device.
+const DESK_FILTERS={
+  type:{label:'Lloji i biletës',fields:['type'],options:[['','Të gjitha'],['single','Single'],['multi','Multi'],['system','Sistem']],test:(b,p)=>{const n=(b.selections||[]).length,kind=b.system_size?'system':n===1?'single':'multi';return !p.type||p.type===kind;}},
+  stake:{label:'Shuma (€)',fields:['min','max'],number:true,placeholders:['Nga','Deri'],test:(b,p)=>(!p.min||Number(b.stake)>=Number(p.min))&&(!p.max||Number(b.stake)<=Number(p.max))},
+  owner:{label:'Përdoruesi',fields:['owner'],placeholders:['Kërko përdorues'],test:(b,p)=>deskHas([b.username],p.owner)},
+  branch:{label:'Dega',fields:['branch'],placeholders:['Kërko degë'],test:(b,p)=>deskHas([b.supermanager_username,b.agent_username],p.branch)},
+  code:{label:'Kodi i biletës',fields:['code'],placeholders:['p.sh. T-120'],test:(b,p)=>deskHas([b.ticket_code||'T-'+b.id,b.id],p.code)},
+  match:{label:'Ndeshja / liga',fields:['match'],placeholders:['Kërko ndeshje'],test:(b,p)=>deskHas((b.selections||[]).flatMap(s=>[s.home,s.away,s.league]),p.match)},
+  minWin:{label:'Fitimi nga (€)',fields:['minWin'],number:true,placeholders:['Pa kufi'],test:(b,p)=>!p.minWin||Number(b.potential_win)>=Number(p.minWin)},
+  alert:{label:'Sinjal fitimi (€)',fields:['alert'],number:true,placeholders:['Pa sinjal'],hint:'Biletat me fitim mbi këtë shumë shënohen me të kuqe.'},
+  acceptMax:{label:'Prano deri (€)',fields:['acceptMax'],number:true,placeholders:['Në grup'],hint:'Hap veprimin në grup për biletat e panelit deri në këtë shumë.'},
+  currency:{label:'Valuta',fields:['currency'],options:[['','Të gjitha'],['EUR','EUR']],test:(b,p)=>!p.currency||String(b.currency||'EUR')===p.currency}
+};
+const DESK_MODES={prematch:'Prematch',live:'Live',both:'Prematch + Live'};
+const DESK_DEFAULT_FILTERS=['type','stake','owner','branch','code','minWin','alert','acceptMax'];
+function deskHas(values,q){q=String(q||'').trim().toLowerCase();return !q||values.some(v=>String(v??'').toLowerCase().includes(q));}
+// A ticket belongs to exactly one flow; anything with a live leg (or no type) is watched as live.
+const deskMode=b=>operatorTicketKind(b)==='prematch'?'prematch':'live';
+const deskActive=(p,key)=>DESK_FILTERS[key].fields.some(f=>String(p[f]??'').trim()!=='');
+function deskMatches(b,p){return (p.mode==='both'||deskMode(b)===p.mode)&&p.filters.every(key=>!DESK_FILTERS[key].test||DESK_FILTERS[key].test(b,p));}
+// Column widths on a 12-column grid so that every row of filters fills the panel evenly.
+function deskSpans(n){const rows=Math.ceil(n/4),spans=[];for(let i=0;i<rows;i++){const count=Math.floor(n/rows)+(i<n%rows?1:0);for(let k=0;k<count;k++)spans.push(12/count);}return spans;}
+function deskPanels(saved,narrow=false){
+  const defaults=['prematch','live'].map(mode=>({id:mode,name:DESK_MODES[mode],mode,filters:[...DESK_DEFAULT_FILTERS]}));
+  const panels=(Array.isArray(saved)?saved:[]).filter(p=>p&&typeof p==='object'&&p.id).map(p=>({...p,id:String(p.id),name:String(p.name||'Panel').slice(0,32),mode:Object.hasOwn(DESK_MODES,p.mode)?p.mode:'both',owner:p.owner||p.search||'',search:undefined,filters:[...new Set((Array.isArray(p.filters)?p.filters:[]).map(k=>k==='search'?'owner':k).filter(k=>Object.hasOwn(DESK_FILTERS,k)))]}));
+  return (panels.length?panels:defaults).map(p=>({...p,collapsed:p.collapsed??narrow}));
+}
+const deskStatus=b=>b.status==='pending'&&b.offer?.status==='pending'?['offer','Ofertë']:({pending:['pending','Në pritje'],accepted:['accepted','Pranuar'],won:['won','Fituese'],lost:['lost','Humbëse'],rejected:['rejected','Refuzuar'],cancelled:['cancelled','Anuluar']}[b.status]||['void',b.status==='void'?'E pavlefshme':String(b.status)]);
+let operatorDesk=null;
 async function operatorAcceptPage(ctx){
   const initial=await ctx.get('/api/operator/tickets?status=pending');if(!ctx.valid())return;
-  let tickets=initial.tickets,games=new Map(),feedAvailable=false;const busy=new Set(),filters={prematch:{q:'',type:'',alert:5000,bulk:''},live:{q:'',type:'',alert:5000,bulk:''}};
-  $('pageActions').innerHTML=(can('bets.accept')?link('Konfigurimi i pranimit','configuration','','settings'):'')+button('Rifresko','refresh','','refresh');
-  ctx.commit(`<div class="operator-status"><span><i></i> Biletat e reja shfaqen automatikisht</span><span id="operatorSync" role="status">Duke lidhur radhën…</span></div><div class="operator-columns">${['prematch','live'].map(kind=>`<section class="operator-lane" data-lane="${kind}"><header class="operator-lane-head"><div><span class="operator-lane-dot ${kind}"></span><h2>${kind==='live'?'Live':'Prematch'}</h2><span class="operator-lane-count" id="${kind}Count">0</span></div><small>${kind==='live'?'Biletat live dhe të përziera':'Biletat para fillimit të ndeshjeve'}</small></header><div class="operator-filters"><label class="operator-search">User, agjent ose biletë<input data-lane-filter="q" data-kind="${kind}" placeholder="Kërko…" autocomplete="off"></label><label>Lloji<select data-lane-filter="type" data-kind="${kind}"><option value="">Të gjitha</option><option value="single">Single</option><option value="multi">Multi</option></select></label><label>Sinjal fitimi ≥ EUR<input type="number" min="0" step="1" value="5000" data-lane-filter="alert" data-kind="${kind}"></label></div><details class="operator-bulk"><summary>Veprime për disa bileta</summary><div><label>Shuma e biletës ≤ EUR<input type="number" min="0.01" step="0.01" placeholder="Vendos kufirin" data-lane-filter="bulk" data-kind="${kind}"></label>${can('bets.accept')?`<button class="button success" data-operator-bulk="accept" data-kind="${kind}" disabled>Prano të filtruarat</button>`:''}${can('bets.cancel')?`<button class="button danger" data-operator-bulk="cancel" data-kind="${kind}" disabled>Refuzo të filtruarat</button>`:''}</div></details><div class="operator-lane-tickets" id="${kind}Tickets"></div></section>`).join('')}</div>`);
-  const lane=b=>operatorTicketKind(b)==='prematch'?'prematch':'live';
-  function filtered(kind){const f=filters[kind],q=f.q.trim().toLowerCase();return tickets.filter(b=>lane(b)===kind&&(!f.type||(f.type==='single'?(b.selections||[]).length===1:(b.selections||[]).length>1))&&(!q||[b.id,b.ticket_code,b.username,b.agent_username,b.supermanager_username].some(v=>String(v||'').toLowerCase().includes(q)))).sort((a,b)=>Number(a.id)-Number(b.id));}
-  function draw(){
-    for(const kind of ['prematch','live']){
-      const rows=filtered(kind);$(`${kind}Count`).textContent=rows.length;
-      const html=rows.map(b=>operatorTicketCard(b,games,Number(filters[kind].alert)||Infinity)).join('')||`<div class="operator-empty">${icon('check')}<strong>${tickets.some(b=>lane(b)===kind)?'Nuk ka bileta për këta filtra':'Nuk ka bileta në pritje'}</strong><span>${kind==='live'?'Biletat e reja Live do të shfaqen këtu.':'Biletat e reja Prematch do të shfaqen këtu.'}</span></div>`;
-      const target=$(`${kind}Tickets`);if(target._html!==html){target.innerHTML=html;target._html=html;}
-      target.querySelectorAll('[data-operator-ticket]').forEach(card=>card.querySelectorAll('button').forEach(btn=>btn.disabled=busy.has(Number(card.dataset.operatorTicket))));
-      document.querySelectorAll(`[data-operator-bulk][data-kind="${kind}"]`).forEach(btn=>btn.disabled=busy.size>0||!(Number(filters[kind].bulk)>0)||!rows.some(b=>Number(b.stake)<=Number(filters[kind].bulk)));
-    }
-  }
-  async function refresh(){
-    if(!ctx.valid())return;
-    try{
-      if(!busy.size&&!$('dialog').open&&!document.hidden){
-        const results=await Promise.allSettled([ctx.get('/api/operator/tickets?status=pending'),ctx.get('/api/livegames')]);
-        if(!ctx.valid()||busy.size||$('dialog').open)return;
-        if(results[0].status==='rejected')throw results[0].reason;
-        tickets=results[0].value.tickets;feedAvailable=results[1].status==='fulfilled'&&Array.isArray(results[1].value);
-        games=feedAvailable?new Map(results[1].value.map(g=>[String(g.id??g.game_id),g])):new Map();draw();
-        $('operatorSync').textContent='Përditësuar '+new Date().toLocaleTimeString('sq-AL')+(feedAvailable?'':' · Rezultatet live të padisponueshme');
-      }
-    }catch(e){if(ctx.valid())$('operatorSync').textContent='Lidhja po vonon · po provojmë përsëri';}
-    finally{if(ctx.valid())routeTimer=setTimeout(refresh,3000);}
-  }
-  document.querySelectorAll('[data-lane-filter]').forEach(input=>input.addEventListener('input',()=>{filters[input.dataset.kind][input.dataset.laneFilter]=input.value;draw();}));
-  $('content').onclick=async e=>{
-    const bulk=e.target.closest('[data-operator-bulk]');
-    if(bulk&&!bulk.disabled){
-      const kind=bulk.dataset.kind,action=bulk.dataset.operatorBulk,rows=filtered(kind).filter(b=>Number(b.stake)<=Number(filters[kind].bulk));
-      if(!rows.length)return;
-      showDialog(action==='accept'?'Prano biletat e filtruarа':'Refuzo biletat e filtruara',`<p class="form-note">${rows.length} bileta ${kind==='live'?'Live':'Prematch'} · shuma gjithsej ${money(rows.reduce((sum,b)=>sum+Number(b.stake),0))}. Zbatimi përfshin vetëm biletat e shfaqura nga filtrat, me shumën deri në ${money(filters[kind].bulk)}.</p><form id="confirmOperatorBulk"><div class="form-actions"><button class="button ${action==='accept'?'success':'danger'}">Konfirmo ${rows.length} bileta</button><button type="button" class="button" data-close-dialog>Anulo</button></div></form>`,'VEPRIM NË GRUP');
-      bindForm('confirmOperatorBulk',async()=>{
-        let done=0,failed=0;rows.forEach(b=>busy.add(Number(b.id)));draw();
-        try{for(const b of rows){if(!ctx.valid())break;try{await (action==='accept'?acceptTicket(b.id,{bulk:true}):api('/api/operator/tickets/'+b.id+'/'+action,'POST',{}));tickets=tickets.filter(t=>t.id!==b.id);done++;}catch{failed++;}}}
-        finally{rows.forEach(b=>busy.delete(Number(b.id)));if(ctx.valid()){$('dialog').close();draw();notice(done+' bileta u përditësuan'+(failed?' · '+failed+' nuk u përditësuan; rifreskoni radhën.':'.'),failed>0);}}
-      });return;
-    }
-    const btn=e.target.closest('[data-operator-action]');if(!btn||btn.disabled)return;
-    const id=Number(btn.dataset.ticketId),action=btn.dataset.operatorAction;if(busy.has(id))return;busy.add(id);draw();
-    try{
-      if(action==='offer'){const {bet}=await ctx.get('/api/admin/bets/'+id);if(!ctx.valid())return;if(bet.status!=='pending')throw Error('Bileta është shqyrtuar tashmë. Rifresko radhën.');await offerDialog(bet,async()=>{const ticket=tickets.find(b=>Number(b.id)===id);if(ticket)ticket.offer={status:'pending'};if(ctx.valid())draw();});}
-      else{await (action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/'+action,'POST',{}));if(!ctx.valid())return;tickets=tickets.filter(b=>Number(b.id)!==id);notice((action==='accept'?'U pranua ':'U refuzua ')+(tickets.find(b=>Number(b.id)===id)?.ticket_code||'T-'+id)+'.');}
-    }catch(e){if(ctx.valid())notice(e.message,true);}
-    finally{busy.delete(id);if(ctx.valid())draw();}
-  };
-  draw();void refresh();
-}
-// Configurable operator lanes modeled after the supplied Ticket Accept reference.
-async function operatorAcceptPage(ctx){
-  const initial=await ctx.get('/api/operator/tickets?status=pending');if(!ctx.valid())return;
-  let tickets=initial.tickets,recent=[],games=new Map(),editMode=false;const busy=new Set(),storeKey='operator-ticket-panels:'+String(me.id||me.username||'default');
-  const defaults=[{id:'prematch',name:'Prematch',mode:'prematch',filters:['type','stake','currency','branch','owner','minWin','acceptMax']},{id:'live',name:'Live',mode:'live',filters:['type','stake','currency','branch','owner','minWin','acceptMax']}];
-  let panels;try{panels=JSON.parse(localStorage.getItem(storeKey)||'null');}catch{}if(!Array.isArray(panels)||!panels.length)panels=defaults;panels=panels.map(p=>({...p,mode:['prematch','live','both'].includes(p.mode)?p.mode:'prematch',filters:[...new Set((p.filters||[]).map(k=>k==='search'?'owner':k).filter(k=>['type','stake','currency','branch','owner','minWin','acceptMax'].includes(k)))],owner:p.owner||p.search||''}));
-  const save=()=>localStorage.setItem(storeKey,JSON.stringify(panels));
-  $('pageActions').innerHTML=button('＋ Panel i ri','add-ticket-panel','primary')+button('Ndrysho panelët','edit-ticket-panels');
-  let recentType='',recentStatus='';ctx.commit(`<div class="operator-ticket-workspace"><div class="operator-panel-grid" id="operatorPanelGrid"></div><aside class="operator-recent"><header><div><small>RADHA</small><h2>Latest tickets</h2></div><button class="icon-button" data-refresh-recent title="Rifresko">↻</button></header><div class="operator-recent-filters"><select data-recent-filter="type" aria-label="Filtri i tipit"><option value="">Prematch / Live</option><option value="prematch">Prematch</option><option value="live">Live</option></select><select data-recent-filter="status" aria-label="Filtri i statusit"><option value="">Të gjitha statuset</option><option value="pending">Në pritje</option><option value="accepted">Pranuar</option><option value="rejected">Refuzuar</option></select></div><div id="operatorRecentRows"></div></aside></div>`);
-  const matches=(b,p)=>{
-    const kind=operatorTicketKind(b),f=p.filters||[];
-    if(p.mode==='prematch'&&kind!=='prematch')return false;
-    if(p.mode==='live'&&kind!=='live')return false;
-    if(f.includes('type')&&p.type&&((p.type==='single')?((b.selections||[]).length!==1):((b.selections||[]).length<=1)))return false;
-    if(f.includes('stake')&&((p.min&&Number(b.stake)<Number(p.min))||(p.max&&Number(b.stake)>Number(p.max))))return false;
-    if(f.includes('currency')&&p.currency&&String(b.currency||'EUR')!==p.currency)return false;
-    if(f.includes('branch')&&p.branch&&!`${b.supermanager_username||''} ${b.agent_username||''}`.toLowerCase().includes(p.branch.toLowerCase()))return false;
-    if(f.includes('owner')&&p.owner&&!String(b.username||'').toLowerCase().includes(p.owner.toLowerCase()))return false;
-    if(f.includes('minWin')&&p.minWin&&Number(b.potential_win)<Number(p.minWin))return false;
-    if(f.includes('acceptMax')&&p.acceptMax&&Number(b.stake)>Number(p.acceptMax))return false;
-    if(f.includes('search')&&p.search){const q=p.search.toLowerCase();if(![b.id,b.ticket_code,b.username,b.agent_username,b.supermanager_username].some(v=>String(v||'').toLowerCase().includes(q)))return false;}
-    return true;
-  };
-  const drawRecent=()=>{$('operatorRecentRows').innerHTML=recent.filter(b=>(!recentType||operatorTicketKind(b)===recentType)&&(!recentStatus||b.status===recentStatus)).map(b=>`<a class="operator-recent-row" title="${esc((b.username||'Lojtar')+' · '+(b.ticket_code||'T-'+b.id)+' · '+money(b.stake))}" href="#/ticket/${b.id}"><span class="operator-recent-status ${esc(b.status)}">${({pending:'Në pritje',accepted:'Pranuar',rejected:'Refuzuar',cancelled:'Anuluar',won:'Fituese',lost:'Humbëse',void:'Void'})[b.status]||esc(b.status)}</span><strong>${esc(b.username||'Lojtar')}</strong><span>${esc(date(b.created_at))} · ${operatorTicketKind(b)==='live'?'Live':'Prematch'}</span><b>${money(b.stake)}</b></a>`).join('')||'<p class="operator-panel-empty">Nuk ka bileta.</p>';};
-  const filterControl=(p,key)=>{const pid=esc(p.id),remove=editMode?`<button class="operator-filter-remove" data-remove-filter="${esc(key)}" data-panel-id="${pid}" title="Hiq filtrin">×</button>`:'';if(key==='type')return `<label>Lloji i biletës<select data-pfilter="type" data-panel-id="${pid}"><option value="">Të gjitha</option><option value="single" ${p.type==='single'?'selected':''}>Single</option><option value="multi" ${p.type==='multi'?'selected':''}>Kombinuese</option></select>${remove}</label>`;if(key==='stake')return `<label>Shuma (€)<div class="operator-range"><input data-pfilter="min" data-panel-id="${pid}" type="number" min="0" placeholder="Nga" value="${esc(p.min||'')}"><input data-pfilter="max" data-panel-id="${pid}" type="number" min="0" placeholder="Deri" value="${esc(p.max||'')}">${remove}</div></label>`;if(key==='currency')return `<label>Valuta<select data-pfilter="currency" data-panel-id="${pid}"><option value="">Të gjitha</option><option value="EUR" ${p.currency==='EUR'?'selected':''}>EUR</option></select>${remove}</label>`;const labels={branch:['Dega','Kërko degë…'],owner:['Përdoruesi / grupi','Kërko përdorues…'],minWin:['Fitimi min. (€)','Shuma'],acceptMax:['Prano deri (€)','Shuma']},[label,placeholder]=labels[key];return `<label>${label}<div class="operator-range"><input data-pfilter="${key}" data-panel-id="${pid}" ${key==='minWin'||key==='acceptMax'?'type="number" min="0"':'type="search"'} placeholder="${placeholder}" value="${esc(p[key]||'')}">${remove}</div></label>`;};
-  function draw(){
-    $('operatorPanelGrid').innerHTML=panels.map(p=>`<section class="operator-config-panel" data-panel="${esc(p.id)}"><header><div><span class="operator-lane-dot ${p.mode==='live'?'live':'prematch'}"></span><h2>${esc(p.name)}</h2><span class="operator-lane-count">${tickets.filter(b=>matches(b,p)).length}</span></div>${editMode?`<button class="icon-button" data-edit-panel="${esc(p.id)}" title="Ndrysho panelin">⚙</button>`:''}</header><div class="operator-panel-filters">${(p.filters||[]).map(key=>filterControl(p,key)).join('')}${editMode?`<button class="operator-add-filter" data-add-filter="${esc(p.id)}">＋ Shto filtër</button>`:''}</div><div class="operator-panel-tickets">${tickets.filter(b=>matches(b,p)).map(b=>operatorTicketCard(b,games,Infinity)).join('')||'<p class="operator-panel-empty">Nuk ka bileta që përputhen me filtrat.</p>'}</div></section>`).join('');
-    $('operatorPanelGrid').querySelectorAll('[data-operator-ticket]').forEach(card=>card.querySelectorAll('button').forEach(btn=>btn.disabled=busy.has(Number(card.dataset.operatorTicket))));drawRecent();
-  }
-  function editPanel(id){const p=panels.find(x=>x.id===id);if(!p)return;showDialog('Rregullimet e panelit',`<form id="operatorPanelForm" class="form-stack"><label>Emri i panelit<input name="name" value="${esc(p.name)}" maxlength="32" required></label><label>Rrjedha<select name="mode"><option value="prematch" ${p.mode==='prematch'?'selected':''}>Prematch</option><option value="live" ${p.mode==='live'?'selected':''}>Live</option><option value="both" ${p.mode==='both'?'selected':''}>Prematch + Live</option></select></label><div class="form-note">Filtrat aktivë: ${(p.filters||[]).join(', ')||'Asnjë'}</div><div class="form-actions"><button class="button primary">Ruaj</button>${panels.length>1?`<button type="button" class="button danger" data-delete-panel="${esc(id)}">Hiq panelin</button>`:''}</div></form>`,'PANELI I RADHËS');bindForm('operatorPanelForm',async f=>{p.name=String(f.get('name')).trim();p.mode=f.get('mode');save();$('dialog').close();draw();});$('operatorPanelForm').querySelector('[data-delete-panel]')?.addEventListener('click',()=>{panels=panels.filter(x=>x.id!==id);save();$('dialog').close();draw();});}
-  function availableFilterPopup(id){const p=panels.find(x=>x.id===id);if(!p)return;const labels={type:'Lloji i biletës',stake:'Shuma nga / deri',currency:'Valuta',branch:'Dega',owner:'Përdoruesi / grupi',minWin:'Fitimi minimal',acceptMax:'Prano deri në shumën'};const available=Object.entries(labels).filter(([key])=>!p.filters.includes(key));showDialog('Shto filtra në panel',`<p class="form-note">Këta filtra janë aktivë në platformë, por aktualisht janë hequr nga paneli.</p><form id="availableFilters" class="form-stack">${available.map(([key,label])=>`<label class="operator-filter-option"><input type="checkbox" name="filter" value="${key}"><span>${label}</span></label>`).join('')||'<p class="form-note">Të gjithë filtrat janë tashmë në këtë panel.</p>'}<div class="form-actions"><button class="button primary" ${available.length?'':'disabled'}>Shto të zgjedhurit</button><button type="button" class="button" data-close-dialog>Mbyll</button></div></form>`,'FILTRAT E PANELIT');bindForm('availableFilters',async f=>{for(const key of f.getAll('filter'))if(!p.filters.includes(key))p.filters.push(key);save();$('dialog').close();draw();});}
-  const refresh=async()=>{if(!ctx.valid())return;try{const results=await Promise.allSettled([ctx.get('/api/operator/tickets?status=pending'),ctx.get('/api/operator/tickets?recent=1'),ctx.get('/api/livegames')]);if(!ctx.valid())return;if(results[0].status==='fulfilled')tickets=results[0].value.tickets;if(results[1].status==='fulfilled')recent=results[1].value.tickets;if(results[2].status==='fulfilled'&&Array.isArray(results[2].value))games=new Map(results[2].value.map(g=>[String(g.id??g.game_id),g]));draw();}catch{}finally{if(ctx.valid())routeTimer=setTimeout(refresh,3000);}};
-  $('pageActions').onclick=e=>{if(e.target.closest('[data-action="edit-ticket-panels"]')){editMode=!editMode;$('pageActions').innerHTML=button('＋ Panel i ri','add-ticket-panel','primary')+button(editMode?'Mbyll editimin':'Ndrysho panelët','edit-ticket-panels');draw();return;}if(e.target.closest('[data-action="add-ticket-panel"]')){const id='panel-'+Date.now();panels.push({id,name:'Panel i ri',mode:'both',filters:['type','stake','currency','branch','owner','minWin','acceptMax']});save();draw();}};
-  $('content').onclick=async e=>{const edit=e.target.closest('[data-edit-panel]');if(edit&&editMode){editPanel(edit.dataset.editPanel);return;}const remove=e.target.closest('[data-remove-filter]');if(remove&&editMode){const p=panels.find(x=>x.id===remove.dataset.panelId),key=remove.dataset.removeFilter;p.filters=p.filters.filter(x=>x!==key);save();draw();return;}const add=e.target.closest('[data-add-filter]');if(add&&editMode){availableFilterPopup(add.dataset.addFilter);return;}if(e.target.closest('[data-refresh-recent]')){void refresh();return;}const btn=e.target.closest('[data-operator-action]');if(!btn||btn.disabled)return;const id=Number(btn.dataset.ticketId),action=btn.dataset.operatorAction;if(busy.has(id))return;busy.add(id);draw();try{if(action==='offer'){const {bet}=await ctx.get('/api/admin/bets/'+id);if(bet.status!=='pending')throw Error('Bileta është shqyrtuar tashmë.');await offerDialog(bet,()=>{});}else{await(action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/'+action,'POST',{}));tickets=tickets.filter(b=>Number(b.id)!==id);notice(action==='accept'?'Bileta u pranua.':'Bileta u refuzua.');}}catch(err){notice(err.message,true);}finally{busy.delete(id);draw();}};
-  $('operatorPanelGrid').addEventListener('input',e=>{const el=e.target.closest('[data-pfilter]');if(!el)return;const id=el.dataset.panelId,key=el.dataset.pfilter,value=el.value,start=el.selectionStart,end=el.selectionEnd,p=panels.find(x=>x.id===id);p[key]=value;draw();save();const next=document.querySelector(`#operatorPanelGrid [data-panel-id="${CSS.escape(id)}"][data-pfilter="${key}"]`);if(next){next.focus();try{next.setSelectionRange(start,end);}catch{}}});
-  $('operatorPanelGrid').addEventListener('change',e=>{const el=e.target.closest('[data-pfilter]');if(!el)return;const p=panels.find(x=>x.id===el.dataset.panelId);p[el.dataset.pfilter]=el.value;draw();save();});
-  $('content').addEventListener('change',e=>{const el=e.target.closest('[data-recent-filter]');if(!el)return;if(el.dataset.recentFilter==='type')recentType=el.value;else recentStatus=el.value;drawRecent();});
-  draw();void refresh();
-}
+  const storeKey='operator-ticket-panels:'+String(me.id||me.username||'default'),busy=new Set(),handled=new Set(),editing=new Set(),seen=new Set(initial.tickets.map(b=>Number(b.id))),cards=new Map();
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(storeKey)||'null');}catch{}
+  let panels=deskPanels(saved,matchMedia('(max-width:900px)').matches),tickets=initial.tickets,recent=[],games=new Map(),view=panels[0].id,recentType='',recentStatus='',recentSeq=0,toast;
+  const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(panels));}catch{}};
+  const say=(text,error=false)=>{notice(text,error);clearTimeout(toast);toast=setTimeout(()=>{if(ctx.valid())notice('');},error?8000:3500);};
+  const byId=id=>panels.find(p=>p.id===id);
+  const panelEl=id=>$('deskPanels').querySelector(`[data-panel="${CSS.escape(id)}"]`);
+  ctx.commit(`<div class="od" id="desk"><div class="od-bar"><button type="button" class="od-icon" data-desk="menu" aria-label="Hap menunë">☰</button><h1>Biletat</h1><span class="od-sync" id="operatorSync" role="status"><i></i><span>Duke u lidhur…</span></span><button type="button" class="od-outside" id="deskOutside" data-desk="outside" hidden></button><button type="button" class="od-create" data-desk="create">${icon('plus')}<span>Krijo panel</span></button></div>
+    <nav class="od-tabs" id="deskTabs" aria-label="Panelet"></nav>
+    <div class="od-work"><div class="od-panels" id="deskPanels"></div>
+    <aside class="od-panel od-recent" data-panel="recent"><header class="od-head"><h2>Latest Tickets</h2><button type="button" class="od-icon" data-desk="refresh" title="Rifresko" aria-label="Rifresko">${icon('refresh')}</button></header>
+      <div class="od-recent-filters"><select data-recent="type" aria-label="Filtro sipas tipit"><option value="">Çdo tip</option><option value="prematch">Prematch</option><option value="live">Live</option></select><select data-recent="status" aria-label="Filtro sipas statusit"><option value="">Çdo status</option>${[['pending','Në pritje'],['accepted','Pranuar'],['won','Fituese'],['lost','Humbëse'],['rejected','Refuzuar'],['cancelled','Anuluar']].map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div>
+      <div class="od-recent-rows" id="operatorRecentRows"><p class="od-empty">Duke ngarkuar…</p></div></aside></div></div>`);
 
+  function control(p,key){
+    const f=DESK_FILTERS[key],attrs=field=>`data-field="${field}" data-panel-id="${esc(p.id)}"`;
+    if(f.options)return `<select ${attrs(f.fields[0])} aria-label="${f.label}">${f.options.map(([v,l])=>`<option value="${v}" ${String(p[f.fields[0]]??'')===v?'selected':''}>${l}</option>`).join('')}</select>`;
+    return f.fields.map((field,i)=>`<input ${attrs(field)} ${f.number?'type="number" min="0" step="any" inputmode="decimal"':'type="search" autocomplete="off"'} placeholder="${f.placeholders[i]}" aria-label="${f.label}${f.fields.length>1?' '+f.placeholders[i].toLowerCase():''}" value="${esc(p[field]??'')}">`).join('');
+  }
+  function drawConfig(p){
+    const el=panelEl(p.id),edit=editing.has(p.id),spans=deskSpans(p.filters.length),missing=Object.keys(DESK_FILTERS).filter(k=>!p.filters.includes(k)),index=panels.indexOf(p),id=esc(p.id);
+    el.classList.toggle('is-editing',edit);
+    el.querySelector('.od-head').innerHTML=edit
+      ?`<input class="od-name" data-field="name" data-panel-id="${id}" maxlength="32" value="${esc(p.name)}" aria-label="Emri i panelit"><select data-field="mode" data-panel-id="${id}" aria-label="Biletat e panelit">${Object.entries(DESK_MODES).map(([v,l])=>`<option value="${v}" ${p.mode===v?'selected':''}>${l}</option>`).join('')}</select><button type="button" class="od-done" data-desk="edit" data-id="${id}">Mbaro</button>`
+      :`<i class="od-dot ${p.mode}"></i><h2>${esc(p.name)}</h2><span class="od-count" data-count>0</span><button type="button" class="od-icon" data-desk="toggle" data-id="${id}" aria-expanded="${!p.collapsed}" title="${p.collapsed?'Shfaq filtrat':'Fshih filtrat'}" aria-label="Filtrat">${icon('sliders')}<b data-active hidden></b></button><button type="button" class="od-icon" data-desk="edit" data-id="${id}" title="Ndrysho panelin" aria-label="Ndrysho panelin ${esc(p.name)}">${icon('pencil')}</button>`;
+    const box=el.querySelector('.od-config');box.hidden=!edit&&(p.collapsed||!p.filters.length);
+    box.innerHTML=`<div class="od-filters">${p.filters.map((key,i)=>`<div class="od-filter s${spans[i]}" ${DESK_FILTERS[key].hint?`title="${DESK_FILTERS[key].hint}"`:''}><span>${DESK_FILTERS[key].label}</span><div>${control(p,key)}</div>${edit?`<button type="button" class="od-remove" data-desk="remove-filter" data-id="${id}" data-key="${key}" title="Hiq filtrin" aria-label="Hiq filtrin ${DESK_FILTERS[key].label}">×</button>`:''}</div>`).join('')}</div>`+(edit?`<div class="od-edit"><p>${missing.length?'Shto filtra':'Të gjithë filtrat janë në panel.'}</p><div class="od-chips">${missing.map(key=>`<button type="button" data-desk="add-filter" data-id="${id}" data-key="${key}">+ ${DESK_FILTERS[key].label}</button>`).join('')}</div><div class="od-edit-actions"><button type="button" class="od-icon" data-desk="left" data-id="${id}" ${index?'':'disabled'} title="Lëviz majtas" aria-label="Lëviz majtas">←</button><button type="button" class="od-icon" data-desk="right" data-id="${id}" ${index<panels.length-1?'':'disabled'} title="Lëviz djathtas" aria-label="Lëviz djathtas">→</button><button type="button" class="od-delete" data-desk="delete" data-id="${id}" ${panels.length>1?'':'disabled'}>Fshi panelin</button></div></div>`:'');
+  }
+  function drawPanels(){
+    cards.clear();$('deskPanels').style.setProperty('--n',Math.min(panels.length,3));
+    $('deskPanels').innerHTML=panels.map(p=>`<section class="od-panel" data-panel="${esc(p.id)}"><header class="od-head"></header><div class="od-body"><div class="od-config"></div><div class="od-bulk" hidden></div><div class="od-list"><p class="od-empty" hidden></p></div></div></section>`).join('');
+    panels.forEach(drawConfig);draw();showView();
+  }
+  function showView(){if(view!=='recent'&&!byId(view))view=panels[0].id;$('desk').querySelectorAll('.od-panel').forEach(el=>el.classList.toggle('is-view',el.dataset.panel===view));drawTabs();}
+  function drawTabs(){$('deskTabs').innerHTML=[...panels.map(p=>[p.id,p.name,tickets.filter(b=>deskMatches(b,p)).length]),['recent','Latest Tickets',null]].map(([id,name,count])=>`<button type="button" data-desk="view" data-id="${esc(id)}" aria-pressed="${id===view}">${esc(name)}${count==null?'':`<b>${count}</b>`}</button>`).join('');}
+  const bulkRows=p=>p.filters.includes('acceptMax')&&Number(p.acceptMax)>0?tickets.filter(b=>deskMatches(b,p)&&Number(b.stake)<=Number(p.acceptMax)&&b.offer?.status!=='pending'):[];
+  // Only cards that changed are replaced, so scrolling, focus and clicks survive every refresh.
+  function drawList(p){
+    const el=panelEl(p.id),list=el.querySelector('.od-list'),rows=tickets.filter(b=>deskMatches(b,p)),known=cards.get(p.id)||new Map(),alert=p.filters.includes('alert')&&Number(p.alert)>0?Number(p.alert):Infinity;
+    cards.set(p.id,known);const ids=new Set(rows.map(b=>Number(b.id)));
+    for(const [id,card] of known)if(!ids.has(id)){card.el.remove();known.delete(id);}
+    let previous=null;
+    for(const b of rows){
+      const id=Number(b.id),html=operatorTicketCard(b,games,alert);let card=known.get(id);
+      if(!card||card.html!==html){const t=document.createElement('template');t.innerHTML=html;const next=t.content.firstElementChild;if(card)card.el.replaceWith(next);else if(!seen.has(id))next.classList.add('is-new');card={html,el:next};known.set(id,card);}
+      const place=previous?previous.nextElementSibling:list.firstElementChild;if(place!==card.el)list.insertBefore(card.el,place);previous=card.el;
+      card.el.querySelectorAll('footer button').forEach(btn=>btn.disabled=busy.has(id));
+    }
+    const note=list.querySelector('.od-empty');note.hidden=rows.length>0;note.textContent=tickets.some(b=>p.mode==='both'||deskMode(b)===p.mode)?'Asnjë biletë nuk përputhet me filtrat.':'Nuk ka bileta në pritje.';
+    const count=el.querySelector('[data-count]');if(count)count.textContent=rows.length;
+    const active=el.querySelector('[data-active]'),n=p.filters.filter(k=>deskActive(p,k)).length;if(active){active.hidden=!n;active.textContent=n;}
+    const bulk=bulkRows(p),strip=el.querySelector('.od-bulk'),html=bulk.length&&!editing.has(p.id)?`<span>${bulk.length} bileta deri ${money(p.acceptMax)}</span>${can('bets.accept')?`<button type="button" class="od-accept" data-desk="bulk" data-kind="accept" data-id="${esc(p.id)}">Prano ${bulk.length}</button>`:''}${can('bets.cancel')?`<button type="button" class="od-refuse" data-desk="bulk" data-kind="cancel" data-id="${esc(p.id)}">Refuzo ${bulk.length}</button>`:''}`:'';
+    strip.hidden=!html;if(strip._html!==html){strip.innerHTML=html;strip._html=html;}
+  }
+  function draw(){
+    panels.forEach(drawList);tickets.forEach(b=>seen.add(Number(b.id)));drawTabs();
+    const outside=tickets.filter(b=>!panels.some(p=>deskMatches(b,p))).length;$('deskOutside').hidden=!outside;$('deskOutside').textContent=outside+' të fshehura nga filtrat';
+  }
+  function drawRecent(){
+    const rows=recent.filter(b=>!recentType||deskMode(b)===recentType),html=rows.map(b=>{const [status,label]=deskStatus(b),mode=deskMode(b);return `<a class="od-row" href="#/ticket/${Number(b.id)}"><span class="od-row-main"><strong>${esc(b.username||'Lojtar')}</strong><small>${esc(b.ticket_code||'T-'+b.id)} · <b class="${mode}">${DESK_MODES[mode]}</b></small><small>${esc(date(b.created_at))}</small></span><span class="od-row-side"><strong>${money(b.stake)}</strong><em class="od-status ${status}">${esc(label)}</em></span></a>`;}).join('')||'<p class="od-empty">Nuk ka bileta.</p>';
+    const box=$('operatorRecentRows');if(box._html!==html){box.innerHTML=html;box._html=html;}
+  }
+  async function loadRecent(){const seq=++recentSeq,d=await ctx.get('/api/operator/tickets?recent=1'+(recentStatus?'&status='+recentStatus:''));if(ctx.valid()&&seq===recentSeq){recent=d.tickets;drawRecent();}}
+  async function load(){
+    const wantGames=tickets.some(b=>deskMode(b)==='live');
+    const [pending,latest,live]=await Promise.allSettled([ctx.get('/api/operator/tickets?status=pending'),loadRecent(),wantGames?ctx.get('/api/livegames'):null]);
+    if(!ctx.valid())return;
+    if(live.status==='fulfilled'&&Array.isArray(live.value))games=new Map(live.value.map(g=>[String(g.id??g.game_id),g]));
+    if(pending.status==='fulfilled'){tickets=pending.value.tickets.filter(b=>!handled.has(Number(b.id)));draw();}
+    const ok=pending.status==='fulfilled'&&latest.status==='fulfilled',sync=$('operatorSync');sync.classList.toggle('is-late',!ok);
+    sync.lastElementChild.textContent=ok?new Date().toLocaleTimeString('sq-AL',{hour12:false}):'Lidhja po vonon';
+  }
+  async function loop(){if(!ctx.valid())return;try{if(!document.hidden)await load();}finally{if(ctx.valid()){clearTimeout(routeTimer);routeTimer=setTimeout(loop,3000);}}}
+  operatorDesk={reload:load,say};
+
+  function createDialog(){
+    showDialog('Krijo panel',`<form id="deskCreate" class="form-stack"><label>Emri i panelit<input name="name" maxlength="32" placeholder="p.sh. Shuma të mëdha" required></label><div class="od-modes" role="radiogroup" aria-label="Biletat e panelit">${Object.entries(DESK_MODES).map(([v,l])=>`<label><input type="radio" name="mode" value="${v}" ${v==='both'?'checked':''}><span>${l}</span></label>`).join('')}</div><div class="od-pick-head"><strong>Filtrat</strong><button type="button" id="deskPickAll">Hiq të gjithë</button></div><div class="od-pick">${Object.entries(DESK_FILTERS).map(([key,f])=>`<label><input type="checkbox" name="filter" value="${key}" checked><span>${f.label}</span></label>`).join('')}</div><div class="form-actions"><button class="button primary">Krijo panelin</button><button type="button" class="button" data-close-dialog>Anulo</button></div></form>`,'BILETAT');
+    const boxes=[...$('deskCreate').querySelectorAll('[name="filter"]')],label=()=>{$('deskPickAll').textContent=boxes.some(b=>b.checked)?'Hiq të gjithë':'Zgjidh të gjithë';};
+    $('deskPickAll').onclick=()=>{const on=!boxes.some(b=>b.checked);boxes.forEach(b=>b.checked=on);label();};boxes.forEach(b=>b.onchange=label);
+    bindForm('deskCreate',async f=>{const p={id:'panel-'+Date.now(),name:String(f.get('name')).trim()||'Panel i ri',mode:f.get('mode'),filters:f.getAll('filter'),collapsed:false};panels.push(p);save();$('dialog').close();view=p.id;drawPanels();panelEl(p.id).scrollIntoView({inline:'end',block:'nearest'});});
+  }
+  function bulkDialog(p,action){
+    const rows=bulkRows(p);if(!rows.length)return;const accept=action==='accept';
+    showDialog(accept?'Prano biletat':'Refuzo biletat',`<p class="form-note">${rows.length} bileta nga paneli “${esc(p.name)}”, deri në ${money(p.acceptMax)} secila. Shuma gjithsej: <strong>${money(rows.reduce((n,b)=>n+Number(b.stake),0))}</strong>.</p><form id="deskBulk"><div class="form-actions"><button class="button ${accept?'success':'danger'}">${accept?'Prano':'Refuzo'} ${rows.length} bileta</button><button type="button" class="button" data-close-dialog>Anulo</button></div></form>`,'VEPRIM NË GRUP');
+    bindForm('deskBulk',async()=>{
+      let done=0,failed=0;rows.forEach(b=>busy.add(Number(b.id)));draw();
+      try{for(const b of rows){if(!ctx.valid())break;try{await(accept?acceptTicket(b.id,{bulk:true}):api('/api/operator/tickets/'+b.id+'/cancel','POST',{}));handled.add(Number(b.id));done++;}catch{failed++;}}}
+      finally{rows.forEach(b=>busy.delete(Number(b.id)));if(ctx.valid()){tickets=tickets.filter(b=>!handled.has(Number(b.id)));$('dialog').close();draw();say(done+(accept?' bileta u pranuan':' bileta u refuzuan')+(failed?' · '+failed+' mbetën në radhë dhe duan shqyrtim.':'.'),failed>0);}}
+    });
+  }
+  async function ticketAction(id,action){
+    if(busy.has(id))return;const ticket=tickets.find(b=>Number(b.id)===id),code=ticket?.ticket_code||'T-'+id;busy.add(id);draw();
+    try{
+      if(action==='offer'){const {bet}=await ctx.get('/api/admin/bets/'+id);if(!ctx.valid())return;if(bet.status!=='pending')throw Error('Bileta është shqyrtuar tashmë.');await offerDialog(bet,async()=>{if(ctx.valid())await load();});}
+      else{await(action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/cancel','POST',{}));handled.add(id);if(!ctx.valid())return;tickets=tickets.filter(b=>Number(b.id)!==id);say(code+(action==='accept'?' u pranua.':' u refuzua.'));loadRecent().catch(()=>{});}
+    }catch(error){if(ctx.valid())say(error.message,true);}
+    finally{busy.delete(id);if(ctx.valid())draw();}
+  }
+  const actions={
+    menu:()=>$('mobileToggle').click(),create:createDialog,
+    refresh:()=>load(),
+    view:id=>{view=id;showView();},
+    outside:()=>{panels.forEach(p=>Object.keys(DESK_FILTERS).forEach(k=>{if(DESK_FILTERS[k].test)DESK_FILTERS[k].fields.forEach(f=>delete p[f]);}));save();panels.forEach(drawConfig);draw();},
+    toggle:id=>{const p=byId(id);p.collapsed=!p.collapsed;save();drawConfig(p);drawList(p);},
+    edit:id=>{const p=byId(id);if(editing.has(id))editing.delete(id);else editing.add(id);if(!p.name.trim())p.name=DESK_MODES[p.mode];save();drawConfig(p);draw();},
+    'remove-filter':(id,key)=>{const p=byId(id);p.filters=p.filters.filter(k=>k!==key);DESK_FILTERS[key].fields.forEach(f=>delete p[f]);save();drawConfig(p);draw();},
+    'add-filter':(id,key)=>{const p=byId(id);if(!p.filters.includes(key))p.filters.push(key);save();drawConfig(p);draw();},
+    left:id=>move(id,-1),right:id=>move(id,1),
+    delete:id=>{const p=byId(id);if(panels.length<2||!confirm('Ta fshij panelin “'+p.name+'”? Biletat nuk preken.'))return;panels=panels.filter(x=>x!==p);editing.delete(id);save();drawPanels();}
+  };
+  function move(id,by){const i=panels.findIndex(p=>p.id===id),j=i+by;if(j<0||j>=panels.length)return;[panels[i],panels[j]]=[panels[j],panels[i]];save();drawPanels();}
+  $('desk').addEventListener('click',e=>{
+    const ticket=e.target.closest('[data-operator-action]');if(ticket)return void ticketAction(Number(ticket.dataset.ticketId),ticket.dataset.operatorAction);
+    const btn=e.target.closest('[data-desk]');if(!btn||btn.disabled)return;
+    if(btn.dataset.desk==='bulk')return bulkDialog(byId(btn.dataset.id),btn.dataset.kind);
+    actions[btn.dataset.desk]?.(btn.dataset.id,btn.dataset.key);
+  });
+  $('desk').addEventListener('input',e=>{
+    const el=e.target;
+    if(el.dataset.recent){if(el.dataset.recent==='type'){recentType=el.value;drawRecent();}else{recentStatus=el.value;loadRecent().catch(error=>{if(ctx.valid())say(error.message,true);});}return;}
+    if(!el.dataset.field)return;byId(el.dataset.panelId)[el.dataset.field]=el.value;save();draw();
+  });
+  drawPanels();void loop();
+}
 async function betsPage(ctx,query){
   const selected=query.get('status')||'',data=await ctx.get('/api/admin/bets'+(selected?'?status='+encodeURIComponent(selected):''));if(!ctx.valid())return;
   let bets=data.bets;const busy=new Set(),operate=['center','operator'].includes(me.role),queue=selected==='pending'&&operate;
@@ -518,7 +589,7 @@ async function securityPage(ctx,tab='password'){
 async function searchPage(ctx,query){const q=query.get('q')||'';heading('Rezultatet e kërkimit',q?'Rezultate për “'+q+'”':'Shkruani username, ID, kod bilete ose ID transaksioni.','KËRKIMI GLOBAL');const d=await ctx.get('/api/search?q='+encodeURIComponent(q));if(ctx.valid())ctx.commit(panel('Llogari',d.users.length+' rezultate',table(d.users,accountColumns()))+panel('Bileta',d.bets.length+' rezultate',table(d.bets,[['BILETA',b=>`<a href="#/ticket/${b.id}">${esc(b.ticket_code||'T-'+b.id)} →</a>`],['LOJTARI',b=>'#'+b.user_id],['STATUSI',b=>badge(b.status)]]))+panel('Transaksione',d.transactions.length+' rezultate',table(d.transactions,[['ID',r=>r.id],['LLOGARIA',r=>`<a href="#/account/${r.user_id}/finance">#${r.user_id} →</a>`],['LLOJI',r=>esc(r.type)],['SHUMA',r=>money(r.amount)]])));}
 
 async function renderRoute(){
-  $('content').onclick=null;
+  $('content').onclick=null;operatorDesk=null;
   document.body.classList.toggle('operator-workspace',me?.role==='operator');
   if(me?.role==='operator'){
     document.querySelector('.sidebar .brand').href='#/ticket-accept';
@@ -1136,7 +1207,7 @@ document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-selection-status]');if(!button)return;e.preventDefault();e.stopPropagation();
  const group=button.closest('.selection-status-buttons');if(group.dataset.busy)return;group.dataset.busy='1';group.querySelectorAll('button').forEach(b=>b.disabled=true);
  const route=currentRoute,scroll=window.scrollY;
- try{await api('/api/operator/tickets/'+button.dataset.betId+'/selections/'+button.dataset.selectionId+'/status','POST',{status:button.dataset.selectionStatus});if(currentRoute===route){await renderRoute();window.scrollTo(0,scroll);notice('Rezultati i përzgjedhjes u përditësua.');}}
+ try{await api('/api/operator/tickets/'+button.dataset.betId+'/selections/'+button.dataset.selectionId+'/status','POST',{status:button.dataset.selectionStatus});if(currentRoute===route){if(operatorDesk){await operatorDesk.reload();operatorDesk?.say('Rezultati i përzgjedhjes u përditësua.');}else{await renderRoute();window.scrollTo(0,scroll);notice('Rezultati i përzgjedhjes u përditësua.');}}}
  catch(error){notice(error.message,true);}finally{delete group.dataset.busy;group.querySelectorAll('button').forEach(b=>b.disabled=false);}
 },true);
 
