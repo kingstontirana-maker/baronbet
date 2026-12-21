@@ -7,11 +7,13 @@ const {spawn}=require('child_process');
 test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'euro97-integrity-'));
  // Live provider fixture: one "Home" price per game, movable during the test.
- const odds={100:2,101:1.55,102:1.37,103:1.91,104:3};
+ const feed={down:false,suspended:null},odds={105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
  const games=Object.keys(odds).map(id=>({id,current_minute:'10:00',game_api_id:id,league_id:700,league:'Fixture League'}));
  const provider=http.createServer((req,res)=>{
   res.setHeader('Content-Type','application/json');
   const detail=req.url.match(/^\/ajax\/livegame\/(\d+)/);
+  if(detail&&feed.down){res.statusCode=500;return res.end('oops');}
+  if(detail&&feed.suspended===detail[1])return res.end(JSON.stringify([{id:null,odd:null,market_id:null,home_team:'A',away_team:'B'}]));
   res.end(JSON.stringify(detail?[{id:detail[1]+'01',market_option_id:detail[1]+'01',odd:odds[detail[1]],market_id:'1',market_option:'Home',market:'Fulltime Result'}]:games));
  });
  await new Promise(r=>provider.listen(0,'127.0.0.1',r));
@@ -38,17 +40,36 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  const ticket=async id=>(await api('/api/my-bets/'+id,user)).bet;
  const balance=async()=>(await api('/api/me',user)).user.balance;
 
- await t.test('a moved market never rewrites the ticket; the operator must confirm the original odds',async()=>{
+ await t.test('a moved market never rewrites the ticket; it is accepted at the odds it was placed with',async()=>{
   const {betId}=await place([100]);
   odds[100]=2.5;
-  const refused=await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{},409);
-  assert.equal(refused.code,'ODDS_CHANGED');assert.deepEqual(refused.changes.map(c=>[c.odd,c.currentOdd]),[[2,2.5]]);
   let b=await ticket(betId);assert.equal(b.status,'pending');assert.equal(b.total_odds,2);assert.equal(b.potential_win,20);
   const listed=(await api('/api/operator/tickets?status=pending',op)).tickets.find(x=>x.id===betId);
   assert.equal(listed.selections[0].currentOdd,2.5,'operator sees the market price');
-  await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{confirmOdds:true});
+  await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{});
   b=await ticket(betId);assert.equal(b.status,'accepted');assert.equal(b.total_odds,2);assert.equal(b.potential_win,20);
   odds[100]=2;
+ });
+
+ const settled=async(id,ms=20000)=>{const end=Date.now()+ms;for(;;){const b=await ticket(id);if(b.status!=='pending'||Date.now()>end)return b;await new Promise(r=>setTimeout(r,400));}};
+ await t.test('a closed or suspended market refuses the waiting ticket by itself',async()=>{
+  const before=(await api('/api/me',user)).user;
+  for(const [id,close] of [[105,()=>{odds[105]=0;}],[106,()=>{feed.suspended='106';}]]){
+   const {betId}=await place([id]);close();
+   const b=await settled(betId);assert.equal(b.status,'rejected');assert.equal(b.rejection,'market');
+   assert.ok(!(await api('/api/operator/tickets?status=pending',op)).tickets.some(x=>x.id===betId),'gone from the operator panels');
+   const latest=(await api('/api/operator/tickets?recent=1',op)).tickets.find(x=>x.id===betId);assert.deepEqual([latest.status,latest.rejection],['rejected','market']);
+   for(const q of ['','?status=rejected','?paginated=1'])assert.ok(!(await api('/api/my-bets'+q,user)).bets.some(x=>x.id===betId),'not in My Bets '+q);
+  }
+  feed.suspended=null;const after=(await api('/api/me',user)).user;
+  assert.deepEqual([after.balance,after.reserved_balance],[before.balance,before.reserved_balance],'the stake is free again');
+ });
+
+ await t.test('a provider that does not answer never refuses a ticket',async()=>{
+  const {betId}=await place([107]);feed.down=true;
+  assert.equal((await settled(betId,9000)).status,'pending');
+  feed.down=false;await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{});
+  assert.equal((await ticket(betId)).status,'accepted');
  });
 
  await t.test('a player accepting the Center offer accepts the ticket without a second review',async()=>{

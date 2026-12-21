@@ -6,7 +6,7 @@ const fs=require('fs'),path=require('path'),vm=require('vm');
 const source=fs.readFileSync(path.join(__dirname,'public','backoffice.js'),'utf8');
 const slice=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to));
 const desk=vm.runInNewContext(slice('function operatorTicketKind(','function selectionStatusButtons(')+slice('const DESK_FILTERS=','let operatorDesk=null;')+';({DESK_FILTERS,DESK_DEFAULT_FILTERS,deskPanels,deskMatches,deskMode,deskSpans,deskStatus})');
-const odds=vm.runInNewContext(slice('function oddsNow(','function operatorTicketCard(')+';({oddsNow,ticketOddsNow})');
+const odds=vm.runInNewContext(slice('function oddsNow(','function operatorTicketCard(')+';({oddsNow})');
 const ticket=(types,extra={})=>({id:7,ticket_code:'T-7',username:'arben',agent_username:'agjent',supermanager_username:'dega',stake:50,potential_win:300,status:'pending',selections:types.map(acceptanceType=>({acceptanceType,home:'Arsenal',away:'Chelsea',league:'Premier League'})),...extra});
 const plain=value=>JSON.parse(JSON.stringify(value));
 
@@ -45,6 +45,7 @@ test('filter rows always fill the full width',()=>{
 test('Latest Tickets shows an open offer as its own status',()=>{
  assert.deepEqual(plain(desk.deskStatus({status:'pending',offer:{status:'pending'}})),['offer','Ofertë']);
  assert.equal(desk.deskStatus({status:'pending',offer:{status:'rejected'}})[0],'pending');
+ assert.deepEqual(plain(desk.deskStatus({status:'rejected',rejection:'market'})),['auto','Refuzuar automatikisht']);
  for(const s of ['accepted','won','lost','rejected','cancelled'])assert.equal(desk.deskStatus({status:s})[0],s);
 });
 
@@ -52,7 +53,4 @@ test('a moved or closed market is shown beside the odds the player took',()=>{
  const now=(taken,current)=>{const r=odds.oddsNow(taken,current);return r&&r.state+' '+r.text;};
  assert.equal(now(2,1.85),'down ▼ 1.85');assert.equal(now(2,2.2),'up ▲ 2.20');assert.equal(now(2,0),'closed Mbyllur');
  assert.equal(now(2,2),null);assert.equal(now(2,null),null,'not checked yet');
- const total=(legs,extra)=>odds.ticketOddsNow({total_odds:legs.reduce((n,[o])=>n*o,1),selections:legs.map(([odd,currentOdd])=>({odd,currentOdd})),...extra})?.text??null;
- assert.equal(total([[2,1.5],[3,null]]),'▼ 4.50');assert.equal(total([[2,2],[3,3]]),null);assert.equal(total([[2,1.5],[3,0]]),'Mbyllur');
- assert.equal(total([[2,1.5],[3,3]],{system_size:1}),null,'a system has no single total');
 });

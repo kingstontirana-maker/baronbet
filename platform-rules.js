@@ -79,36 +79,36 @@ function checkTicket(rules,selections,totalOdds){
 function createPlatformRules({run,get,all,tx,now}){
  run('CREATE TABLE IF NOT EXISTS platform_rules(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,updated_at TEXT,updated_by INTEGER)');
  run('INSERT OR IGNORE INTO platform_rules(id,config) VALUES(1,?)',[JSON.stringify(defaults())]);
+ // Why the platform itself refused a ticket: 'market' (closed while waiting) or 'timeout'.
+ if(!all('PRAGMA table_info(bets)').some(c=>c.name==='rejection')){run('ALTER TABLE bets ADD COLUMN rejection TEXT');try{run("UPDATE bets SET rejection='market' WHERE status='rejected' AND id IN (SELECT target_id FROM audit_log WHERE target_type='bet' AND action='ticket_market_closed_rejected')");}catch(_){}}
  function read(){const row=get('SELECT * FROM platform_rules WHERE id=1');return {rules:validate(JSON.parse(row.config)),version:Number(row.version),updatedAt:row.updated_at};}
  const check=(selections,totalOdds)=>checkTicket(read().rules,selections,totalOdds);
+ // Refuses a pending ticket and releases its stake. 'rejection' records why the platform did it.
+ function refuse(id,rejection,action,details){
+  return tx(()=>{const bet=get('SELECT * FROM bets WHERE id=?',[id]);if(!bet||bet.status!=='pending')return null;
+   const u=get('SELECT reserved_balance FROM users WHERE id=?',[bet.user_id]);const reserved=Math.round((Number(u?.reserved_balance||0)-Number(bet.stake))*100)/100;
+   run('UPDATE users SET reserved_balance=? WHERE id=?',[Math.max(0,reserved),bet.user_id]);
+   run("UPDATE bets SET status='rejected',rejection=?,reserved=0,settled_at=? WHERE id=? AND status='pending'",[rejection,now(),bet.id]);
+   run("UPDATE bet_selections SET result_status='rejected' WHERE bet_id=?",[bet.id]);
+   try{run("UPDATE bet_offers SET status='expired' WHERE bet_id=? AND status='pending'",[bet.id]);}catch(_){}
+   run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,action,'bet',bet.id,JSON.stringify(details)]);
+   return {betId:Number(bet.id),userId:Number(bet.user_id),...(details.reason?{reason:details.reason}:{})};});
+ }
+ const refuseClosed=(id,reason)=>refuse(id,'market','ticket_market_closed_rejected',{reason});
  // Pending tickets older than the configured time are refused and the stake is released.
  function expirePending(onRejected=()=>{},shouldReject=()=>null){
   const minutes=read().rules.pendingTimeoutMinutes;
   const cutoff=minutes?new Date(Date.parse(now())-minutes*60000).toISOString():null;
   const expired=[];
   for(const b of (minutes?all("SELECT id FROM bets WHERE status='pending' AND datetime(created_at)<=datetime(?) ORDER BY id LIMIT 200",[cutoff]):[])){
-   const done=tx(()=>{const bet=get('SELECT * FROM bets WHERE id=?',[b.id]);if(!bet||bet.status!=='pending')return null;
-    const u=get('SELECT reserved_balance FROM users WHERE id=?',[bet.user_id]);const reserved=Math.round((Number(u.reserved_balance)-Number(bet.stake))*100)/100;
-    run('UPDATE users SET reserved_balance=? WHERE id=?',[Math.max(0,reserved),bet.user_id]);
-    run("UPDATE bets SET status='rejected',reserved=0,settled_at=? WHERE id=? AND status='pending'",[now(),bet.id]);
-    run("UPDATE bet_selections SET result_status='rejected' WHERE bet_id=?",[bet.id]);
-    try{run("UPDATE bet_offers SET status='expired' WHERE bet_id=? AND status='pending'",[bet.id]);}catch(_){}
-    run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,'ticket_timeout_rejected','bet',bet.id,JSON.stringify({minutes})]);
-    return {betId:Number(bet.id),userId:Number(bet.user_id)};});
+   const done=refuse(b.id,'timeout','ticket_timeout_rejected',{minutes});
    if(done){expired.push(done);onRejected(done);}
   }
   // Also sweep pending tickets whose event or market has since been closed.
   for(const b of all("SELECT id FROM bets WHERE status='pending' ORDER BY id LIMIT 500")){
    const legs=all('SELECT * FROM bet_selections WHERE bet_id=?',[b.id]);
    const reason=legs.map(shouldReject).find(Boolean);if(!reason)continue;
-   const done=tx(()=>{const bet=get('SELECT * FROM bets WHERE id=?',[b.id]);if(!bet||bet.status!=='pending')return null;
-    const u=get('SELECT reserved_balance FROM users WHERE id=?',[bet.user_id]);const reserved=Math.round((Number(u?.reserved_balance||0)-Number(bet.stake))*100)/100;
-    run('UPDATE users SET reserved_balance=? WHERE id=?',[Math.max(0,reserved),bet.user_id]);
-    run("UPDATE bets SET status='rejected',reserved=0,settled_at=? WHERE id=? AND status='pending'",[now(),bet.id]);
-    run("UPDATE bet_selections SET result_status='rejected' WHERE bet_id=?",[bet.id]);
-    try{run("UPDATE bet_offers SET status='expired' WHERE bet_id=? AND status='pending'",[bet.id]);}catch(_){}
-    run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,'ticket_market_closed_rejected','bet',bet.id,JSON.stringify({reason})]);
-    return {betId:Number(bet.id),userId:Number(bet.user_id),reason};});
+   const done=refuseClosed(b.id,reason);
    if(done){expired.push(done);onRejected(done);}
   }
   return expired;
@@ -117,6 +117,6 @@ function createPlatformRules({run,get,all,tx,now}){
   app.get('/api/center/platform-rules',auth,(req,res)=>{const markets=all("SELECT id,name FROM competition_nodes WHERE kind='market' ORDER BY name");res.json({...read(),markets});});
   app.put('/api/center/platform-rules',auth,(req,res)=>{try{const rules=validate(req.body.rules);const result=tx(()=>{const previous=read();if(req.body.version!==previous.version)throw Object.assign(Error('Konfigurimi ka ndryshuar. Rifresko faqen përpara ruajtjes.'),{status:409});run('UPDATE platform_rules SET config=?,version=version+1,updated_at=?,updated_by=? WHERE id=1',[JSON.stringify(rules),now(),req.user.id]);run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[req.user.id,'platform_rules_changed','configuration',1,JSON.stringify({before:previous.rules,after:rules})]);return read();});res.json(result);}catch(e){res.status(e.status||400).json({error:e.message});}});
  }
- return {mount,read,check,expirePending};
+ return {mount,read,check,expirePending,refuseClosed};
 }
 module.exports={createPlatformRules,validate,checkTicket,defaults};

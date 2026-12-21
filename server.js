@@ -151,6 +151,8 @@ async function feedGames(){
   // for placing a prematch bet. A live event takes precedence over an old listing.
   if(pre.status==='fulfilled'&&pre.value.status===200){try{const rows=JSON.parse(pre.value.text);if(Array.isArray(rows))for(const g of rows){if(g.league_id){if(prematchLeagueByGame.size>=20000)prematchLeagueByGame.delete(prematchLeagueByGame.keys().next().value);prematchLeagueByGame.set(String(g.id??g.game_id),String(g.league_id));}}}catch(_){}}
   if(live.status==='fulfilled'&&live.value.status===200){try{const rows=JSON.parse(live.value.text);if(Array.isArray(rows))for(const g of rows)prematchLeagueByGame.delete(String(g.id??g.game_id));}catch(_){}}
+  // Whether the live list itself arrived: only then does a missing match mean it is over.
+  if(live.status==='fulfilled'&&live.value.status===200){try{const rows=JSON.parse(live.value.text);if(Array.isArray(rows)&&rows.length)out.liveIds=new Set(rows.map(g=>String(g.id??g.game_id)));}catch(_){}}
   rememberEventIdentities(out);
   if(typeof competitions!=="undefined"&&competitions)competitions.remember(out);
   return out;
@@ -225,13 +227,20 @@ async function validateSelections(selections){
     const selection=String(sel.selection||'').trim();
     const coefId=String(sel.coefId||'');
     const suppliedOdd=Number(sel.odd);
-    let found=null,detailChecked=false;
+    let found=null,detailChecked=false,detailRows=null;
+    // After a restart the routing of a pending prematch ticket is unknown until its league is
+    // browsed; without it the match would be looked up as live and seem to have no markets.
+    if(sel.acceptanceType==='prematch'&&!prematchLeagueByGame.has(gameId)){
+      const liveIds=(await getFeed()).liveIds;
+      const league=liveIds&&!liveIds.has(gameId)&&get('SELECT league_id FROM risk_event_leagues WHERE event_id=?',[gameId])?.league_id;
+      if(league)prematchLeagueByGame.set(gameId,String(league));
+    }
 
     // A detail selection is explicitly identified by a coefficient/market id,
     // and live selections should be checked against the livegame response.
     if(coefId || sel.marketType==='detail' || sel.marketId){
       const detail=await getDetail(gameId);
-      if(Array.isArray(detail)){detailChecked=true;found=parseDetailOdd(detail,selection,coefId,sel);}
+      if(Array.isArray(detail)){detailChecked=true;detailRows=detail.length;found=parseDetailOdd(detail,selection,coefId,sel);}
     }
 
     // Fallback for prematch/summary selections.
@@ -245,13 +254,18 @@ async function validateSelections(selections){
       }
     }
 
+    const priced=!!found;
     // Sport & Competitions odds settings: the player was shown the adjusted price.
     if(found&&typeof competitions!=='undefined'&&competitions){
       const adjusted=detailChecked?competitions.price.detail(await getDetail(gameId),gameId,found.coefId,prematchLeagueByGame.has(gameId)?'pre':'live'):competitions.price.summary((await getFeed()).find(g=>String(g.id??g.game_id??'')===gameId),found.coefId);
       if(adjusted===null)found=null;else if(adjusted!==undefined)found={...found,odd:adjusted};
     }
     if(!found || !Number.isFinite(Number(found.odd)) || Number(found.odd)<=1){
-      invalid.push({gameId,selection,coefId,reason:'Koeficienti nuk është më aktiv ose nuk u gjet.'});
+      // closed: the provider (or the Center) really has no price for it, as opposed to a feed
+      // that did not answer. A suspended match is one row without any market.
+      const liveIds=(await getFeed()).liveIds,routed=sel.acceptanceType!=='prematch'||prematchLeagueByGame.has(gameId)||!!liveIds?.has(gameId);
+      const closed=priced||(detailRows>0&&routed)||(detailRows===0&&sel.acceptanceType==='live'&&!!liveIds&&!liveIds.has(gameId));
+      invalid.push({gameId,selection,coefId,closed,reason:'Koeficienti nuk është më aktiv ose nuk u gjet.'});
       continue;
     }
 
@@ -827,6 +841,7 @@ async function start(){
   for(const key of PERMISSIONS)run('INSERT OR IGNORE INTO permissions(permission_key,label) VALUES(?,?)',[key,key]);
   const defaultRolePermissions={operator:[],partner:['users.view','users.create','users.edit','users.block','users.password.reset','wallet.view','wallet.credit','wallet.debit','bets.view','reports.view'],admin:['users.view','users.create','users.edit','users.block','users.password.reset','wallet.view','wallet.credit','wallet.debit','bets.view','reports.view'],senior:['users.view','users.create','users.edit','users.block','users.password.reset','wallet.view','wallet.credit','wallet.debit','bets.view','reports.view'],supermanager:['users.view','users.create','users.edit','wallet.view','wallet.credit','wallet.debit','bets.view','reports.view'],manager:['users.view','users.create','users.edit','users.block','users.password.reset','wallet.view','wallet.credit','wallet.debit','bets.view','reports.view'],agent:['users.view','users.create','users.edit','users.block','users.password.reset','wallet.view','wallet.credit','wallet.debit','bets.view','reports.view']};
   for(const [role,keys] of Object.entries(defaultRolePermissions))for(const key of keys)run('INSERT OR IGNORE INTO role_permissions(role_key,permission_key) VALUES(?,?)',[role,key]);
+  run('CREATE INDEX IF NOT EXISTS idx_bet_selections_bet ON bet_selections(bet_id)');run('CREATE INDEX IF NOT EXISTS idx_bet_selections_game ON bet_selections(game_id)');
   run(`CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id)`);run(`CREATE INDEX IF NOT EXISTS idx_users_business_parent ON users(business_parent_id)`);run(`CREATE INDEX IF NOT EXISTS idx_users_control_parent ON users(control_parent_id)`);run(`CREATE INDEX IF NOT EXISTS idx_bets_status ON bets(status,created_at DESC)`);run(`CREATE INDEX IF NOT EXISTS idx_bets_user ON bets(user_id,created_at DESC)`);run(`DELETE FROM sessions WHERE expires_at<=?`,[now()]);
   // A server restart requires staff to authenticate again, including legacy sessions.
   run("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role <> 'user')");
@@ -864,7 +879,7 @@ async function start(){
   competitions.mount(app,centerAuth);
   platformRules=require('./platform-rules').createPlatformRules({run,get,all,tx,now});
   platformRules.mount(app,centerAuth);
-  setInterval(()=>{try{platformRules.expirePending(t=>notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:t.reason||'timeout'}),s=>competitions.closedReason(s));}catch(e){console.error('Pending ticket sweep:',e.message);}},30000).unref();
+  setInterval(()=>{try{platformRules.expirePending(t=>notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:t.reason?'market-closed':'timeout'}),s=>competitions.closedReason(s));}catch(e){console.error('Pending ticket sweep:',e.message);}},30000).unref();
   access.mount(app);
   const selectionStatus=require('./selection-status')({all,get,run,tx,now,money});
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));
@@ -1005,13 +1020,15 @@ async function start(){
     const u=get('SELECT * FROM users WHERE id=?',[req.user.id]);res.json({username:u.username,balance:Number(u.balance),reservedBalance:Number(u.reserved_balance||0),summary:{...summary,difference:money(Number(summary.turnover)-Number(summary.payout))},transactions:all('SELECT id,type,amount,balance_after AS balanceAfter,bet_id AS betId,created_at AS createdAt FROM wallet_transactions WHERE '+where+' ORDER BY id DESC LIMIT 200',args)});
   }catch(e){jsonError(res,500,'Financat nuk mund të ngarkohen.');}});
   app.get('/api/wallet',auth,(req,res)=>{const rows=all(`SELECT id,type,amount,balance_after AS balanceAfter,bet_id AS betId,note,created_at AS createdAt FROM wallet_transactions WHERE user_id=? ORDER BY datetime(created_at) DESC,id DESC LIMIT 300`,[req.user.id]);res.json({transactions:rows.map(x=>({...x,id:Number(x.id),amount:Number(x.amount),balanceAfter:Number(x.balanceAfter),betId:x.betId?Number(x.betId):null}))})});
-  const pendingQuotes=require('./pending-quotes')({all,get,run,tx,validateSelections});
+  // A ticket whose market closes while it waits is refused by itself; the stake is released.
+  const pendingQuotes=require('./pending-quotes')({all,get,run,tx,validateSelections,onClosed:(id,selection)=>{const t=platformRules.refuseClosed(id,'Tregu u mbyll: '+selection);if(t)notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:'market-closed'});}});
+  setInterval(()=>{pendingQuotes.sweep().catch(e=>console.error('Pending market sweep:',e.message));},5000).unref();
   function refreshPendingQuotes(req,res,next){
     const staff=req.user.role!=='user';
     if(staff&&!hasPermission(req.user,'bets.view'))return next();
     const id=req.params.id?Number(req.params.id):null;
     pendingQuotes.refresh({userId:staff?null:req.user.id,id}).then(result=>{
-      if(req.method==='POST'&&result.invalid)return jsonError(res,409,'Koeficientët nuk janë më aktivë. Bileta nuk mund të pranohet.');
+      if(req.method==='POST'&&result.invalid)return jsonError(res,409,result.closed?'Tregu është mbyllur. Bileta refuzohet automatikisht.':'Koeficientët nuk mund të verifikohen tani. Provoni përsëri.');
       req.pendingQuote=result;next();
     }).catch(()=>jsonError(res,502,'Koeficientët nuk mund të verifikohen tani. Provoni përsëri.'));
   }
@@ -1029,6 +1046,8 @@ async function start(){
     let sql=`SELECT b.*,u.username FROM bets b JOIN users u ON u.id=b.user_id WHERE b.user_id IN (${placeholders})`;
     const args=[...ids];
     if(req.query.userId!==undefined){const selectedId=Number(req.query.userId);if(!Number.isInteger(selectedId)||!ids.includes(selectedId))return jsonError(res,403,'User outside your scope.');sql+=' AND b.user_id=?';args.push(selectedId);}
+    // Refused because its market closed: nothing was played, so the player's list skips it.
+    if(req.user.role==='user')sql+=" AND COALESCE(b.rejection,'')<>'market'";
     if(req.query.status==='unsettled'){sql+=" AND b.status IN ('pending','accepted')";}else if(allowed.includes(req.query.status)){sql+=' AND b.status=?';args.push(req.query.status)}
     for(const key of ['fromTime','toTime']){
       if(req.query[key]!==undefined&&(typeof req.query[key]!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(req.query[key])||!Number.isFinite(Date.parse(req.query[key]))))return jsonError(res,400,'Invalid date range.');
@@ -1077,7 +1096,7 @@ async function start(){
   });
   function serializeBet(b){const review=get("SELECT details FROM audit_log WHERE target_type='bet' AND target_id=? AND action='ticket_auto_review' ORDER BY id DESC LIMIT 1",[b.id]);let reviewReason='';try{reviewReason=JSON.parse(review?.details||'{}').reason||'';}catch(_){}return {...b,autoReviewReason:reviewReason,id:Number(b.id),user_id:Number(b.user_id),stake:Number(b.stake),total_odds:Number(b.total_odds),potential_win:Number(b.potential_win),payout:Number(b.payout),reserved:Number(b.reserved),selections:all('SELECT id,acceptance_type AS acceptanceType,game_id AS gameId,coef_id AS coefId,market_id AS marketId,league,home_team AS home,away_team AS away,market,selection,odd,current_odd AS currentOdd,event_time AS eventTime,result_status AS resultStatus,special_value AS specialValue,game_api_id AS gameApiId FROM bet_selections WHERE bet_id=? ORDER BY id',[b.id]).map(s=>({...s,id:Number(s.id),odd:Number(s.odd),currentOdd:s.currentOdd==null?null:Number(s.currentOdd)}))}};
   // Operator center: tickets stay pending until an operator accepts them. Acceptance performs a fresh credit check.
-  app.get('/api/operator/tickets',operatorAuth,refreshPendingQuotes,(req,res)=>{if(!hasPermission(req.user,'bets.view'))return jsonError(res,403,'Permission denied.');const recent=req.query.recent==='1',status=['pending','accepted','won','lost','cancelled','rejected'].includes(req.query.status)?req.query.status:null;let sql=`SELECT b.*,u.username,ag.username agent_username,sm.username supermanager_username FROM bets b JOIN users u ON u.id=b.user_id LEFT JOIN users ag ON ag.id=b.agent_id LEFT JOIN users sm ON sm.id=b.supermanager_id WHERE 1=1`;const a=[];if(status){sql+=' AND b.status=?';a.push(status)}else if(!recent)sql+=" AND b.status IN ('pending','accepted')";if(req.user.role==='operator'&&access.delegatedPartners(req.user.id).length){const own=access.scope(req.user,'b.user_id');sql+=' AND '+own.sql;a.push(...own.params);}sql+=' ORDER BY datetime(b.created_at) '+(recent?'DESC':'ASC')+',b.id '+(recent?'DESC':'ASC')+' LIMIT '+(recent?'40':'500');const tickets=all(sql,a),repeats=require('./ticket-repeats').loadTicketRepeats(tickets,all);res.json({tickets:tickets.map(b=>({...serializeBet(b),repeatCount:repeats.get(Number(b.id))||1,offer:get('SELECT status,total_odds,potential_win FROM bet_offers WHERE bet_id=?',[b.id])||null}))})});
+  app.get('/api/operator/tickets',operatorAuth,refreshPendingQuotes,(req,res)=>{if(!hasPermission(req.user,'bets.view'))return jsonError(res,403,'Permission denied.');const recent=req.query.recent==='1',status=['pending','accepted','won','lost','cancelled','rejected'].includes(req.query.status)?req.query.status:null;let sql=`SELECT b.*,u.username,ag.username agent_username,sm.username supermanager_username FROM bets b JOIN users u ON u.id=b.user_id LEFT JOIN users ag ON ag.id=b.agent_id LEFT JOIN users sm ON sm.id=b.supermanager_id WHERE 1=1`;const a=[];if(status){sql+=' AND b.status=?';a.push(status)}else if(!recent)sql+=" AND b.status IN ('pending','accepted')";if(req.user.role==='operator'&&access.delegatedPartners(req.user.id).length){const own=access.scope(req.user,'b.user_id');sql+=' AND '+own.sql;a.push(...own.params);}sql+=' ORDER BY datetime(b.created_at) '+(recent?'DESC':'ASC')+',b.id '+(recent?'DESC':'ASC')+' LIMIT '+(recent?'40':'500');const tickets=all(sql,a),chains=require('./ticket-repeats').loadTicketChains(tickets,all);res.json({tickets:tickets.map(b=>({...serializeBet(b),chain:chains.get(Number(b.id))||[],offer:get('SELECT status,total_odds,potential_win FROM bet_offers WHERE bet_id=?',[b.id])||null}))})});
   // Operators delegated to partners only see and handle their partners' tickets.
   app.use('/api/operator/tickets/:id',operatorAuth,(req,res,next)=>{const b=get('SELECT user_id FROM bets WHERE id=?',[Number(req.params.id)]);if(b&&req.user.role==='operator'&&!access.inside(req.user,b.user_id))return jsonError(res,403,'Bileta është jashtë partnerëve tuaj.');next();});
   app.post('/api/operator/tickets/:id/offer',operatorAuth,refreshPendingQuotes,(req,res)=>{
@@ -1103,9 +1122,9 @@ async function start(){
       res.json({ok:true,totalOdds:out.totalOdds,potentialWin:out.potentialWin});
     }catch(e){jsonError(res,400,e.message)}
   });
-  // A moved market never rewrites the ticket: the operator accepts the player's own odds
-  // explicitly (confirmOdds) or sends an offer instead.
-  app.post('/api/operator/tickets/:id/accept',operatorAuth,refreshPendingQuotes,(req,res)=>{const changes=req.pendingQuote?.changes||[];if(changes.length&&req.body?.confirmOdds!==true)return jsonError(res,409,'Koeficientët e tregut kanë ndryshuar që kur u vendos bileta.',{code:'ODDS_CHANGED',changes});try{const out=tx(()=>{const b=get('SELECT * FROM bets WHERE id=?',[Number(req.params.id)]);if(!b)throw Error('Ticket not found.');if(b.status!=='pending')throw Error('Ticket is no longer pending.');access.checkBet(b.user_id,Number(b.stake),Number(b.potential_win),b.id);const u=get('SELECT id,balance,reserved_balance,status FROM users WHERE id=?',[b.user_id]);if(!u||u.status!=='active')throw Error('User account is not active.');if(Number(u.reserved_balance)<Number(b.stake))throw Error('Reserved credit is missing.');if(Number(u.balance)<Number(u.reserved_balance))throw Error('Insufficient credit at acceptance.');const balance=money(Number(u.balance)-Number(b.stake));const reserved=money(Number(u.reserved_balance)-Number(b.stake));run('UPDATE users SET balance=?,reserved_balance=? WHERE id=?',[balance,reserved,u.id]);run('UPDATE bets SET status=\'accepted\',reserved=0,accepted_by=?,accepted_at=? WHERE id=?',[req.user.id,now(),b.id]);run('INSERT INTO wallet_transactions(user_id,type,amount,balance_after,bet_id,note) VALUES(?,?,?,?,?,?)',[u.id,'bet',-Number(b.stake),balance,b.id,'Ticket accepted by operator']);run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[req.user.id,'ticket_accepted','bet',b.id,JSON.stringify({balance,...(changes.length?{acceptedDespiteOddsChange:changes}:{})})]);return{balance,reservedBalance:reserved}});res.json({ok:true,status:'accepted',...out})}catch(e){jsonError(res,400,e.message)}});
+  // The ticket is accepted at the odds it was placed with, whatever the market did since; a
+  // moved price is only kept in the audit log.
+  app.post('/api/operator/tickets/:id/accept',operatorAuth,refreshPendingQuotes,(req,res)=>{const changes=req.pendingQuote?.changes||[];try{const out=tx(()=>{const b=get('SELECT * FROM bets WHERE id=?',[Number(req.params.id)]);if(!b)throw Error('Ticket not found.');if(b.status!=='pending')throw Error('Ticket is no longer pending.');access.checkBet(b.user_id,Number(b.stake),Number(b.potential_win),b.id);const u=get('SELECT id,balance,reserved_balance,status FROM users WHERE id=?',[b.user_id]);if(!u||u.status!=='active')throw Error('User account is not active.');if(Number(u.reserved_balance)<Number(b.stake))throw Error('Reserved credit is missing.');if(Number(u.balance)<Number(u.reserved_balance))throw Error('Insufficient credit at acceptance.');const balance=money(Number(u.balance)-Number(b.stake));const reserved=money(Number(u.reserved_balance)-Number(b.stake));run('UPDATE users SET balance=?,reserved_balance=? WHERE id=?',[balance,reserved,u.id]);run('UPDATE bets SET status=\'accepted\',reserved=0,accepted_by=?,accepted_at=? WHERE id=?',[req.user.id,now(),b.id]);run('INSERT INTO wallet_transactions(user_id,type,amount,balance_after,bet_id,note) VALUES(?,?,?,?,?,?)',[u.id,'bet',-Number(b.stake),balance,b.id,'Ticket accepted by operator']);run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[req.user.id,'ticket_accepted','bet',b.id,JSON.stringify({balance,...(changes.length?{acceptedDespiteOddsChange:changes}:{})})]);return{balance,reservedBalance:reserved}});res.json({ok:true,status:'accepted',...out})}catch(e){jsonError(res,400,e.message)}});
   app.post('/api/operator/tickets/:id/cancel',operatorAuth,(req,res)=>{try{const out=tx(()=>{const b=get('SELECT * FROM bets WHERE id=?',[Number(req.params.id)]);if(!b)throw Error('Ticket not found.');if(!['pending','accepted'].includes(b.status))throw Error('Ticket cannot be cancelled now.');const u=get('SELECT id,balance,reserved_balance FROM users WHERE id=?',[b.user_id]);let balance=Number(u.balance),reserved=Number(u.reserved_balance||0);if(b.status==='pending'){reserved=money(reserved-Number(b.stake));run('UPDATE users SET reserved_balance=? WHERE id=?',[reserved,u.id])}else{balance=money(balance+Number(b.stake));run('UPDATE users SET balance=? WHERE id=?',[balance,u.id]);run('INSERT INTO wallet_transactions(user_id,type,amount,balance_after,bet_id,note) VALUES(?,?,?,?,?,?)',[u.id,'refund',Number(b.stake),balance,b.id,'Ticket cancelled by operator'])}run('UPDATE bets SET status=\'cancelled\',payout=?,reserved=0,cancelled_by=?,cancelled_at=?,settled_at=? WHERE id=?',[b.status==='accepted'?Number(b.stake):0,req.user.id,now(),now(),b.id]);run('UPDATE bet_selections SET result_status=\'cancelled\' WHERE bet_id=?',[b.id]);run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[req.user.id,'ticket_cancelled','bet',b.id,JSON.stringify({previousStatus:b.status})]);return{balance,reservedBalance:reserved}});res.json({ok:true,status:'cancelled',...out})}catch(e){jsonError(res,400,e.message)}});
   app.post('/api/operator/tickets/:id/settle',operatorAuth,(req,res)=>{const status=req.body.status==='won'?'won':req.body.status==='lost'?'lost':null;if(!status)return jsonError(res,400,'Invalid settlement status.');try{const out=tx(()=>{const b=get('SELECT * FROM bets WHERE id=?',[Number(req.params.id)]);if(!b)throw Error('Ticket not found.');if(b.status!=='accepted'&&!(req.user.role==='center'&&['won','lost'].includes(b.status)))throw Error('Only accepted tickets can be settled; final status corrections require Center.');const u=get('SELECT id,balance FROM users WHERE id=?',[b.user_id]);
       // "Won" settles the still-pending legs as won but keeps void / half results already decided.

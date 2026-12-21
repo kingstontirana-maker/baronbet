@@ -120,11 +120,13 @@
 .od-ticket time{color:#8493a2;font-size:11.5px;white-space:nowrap}
 .od-kind{padding:2px 7px;border-radius:5px;background:#e9f1f9;color:#2c659e;font-size:11px;font-weight:700}
 .od-kind.live{background:#fdecee;color:#bd2f3a}
-.od-owner{display:flex;align-items:center;gap:8px;padding:5px 14px 11px;min-width:0}
-.od-owner strong{font-weight:600}
-.od-owner span{min-width:0;color:#8493a2;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.od-repeat{flex:none;margin-left:auto;padding:3px 10px;border-radius:7px;background:#e4f5ed;color:#0f6f51;font-size:17px;line-height:1.2;font-variant-numeric:tabular-nums}
-.od-repeat.high{background:#d8333f;color:#fff}
+.od-chain{display:flex;flex-wrap:wrap;gap:6px 0;margin:0;padding:8px 14px 11px;list-style:none;font-size:12px}
+.od-chain li{display:flex;align-items:center;gap:5px;min-width:0;color:#6a7a8a}
+.od-chain li:not(:last-child):after{content:'›';margin:0 7px 0 2px;color:#b3bec8}
+.od-chain span{overflow-wrap:anywhere}
+.od-chain b{min-width:19px;padding:1px 5px;box-sizing:border-box;border-radius:6px;background:#e4f5ed;color:#0f6f51;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.od-chain b.high{background:#d8333f;color:#fff}
+.od-chain .is-player{color:#1d2b3a;font-size:13px}.od-chain .is-player span{font-weight:700}
 .od-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #edf1f4;border-bottom:1px solid #edf1f4;background:#fafbfc}
 .od-totals div{padding:8px 4px 9px 14px;min-width:0}
 .od-totals dt{color:#7a8998;font-size:11px}
@@ -138,13 +140,9 @@
 .od-leg-side{flex:none;display:grid;justify-items:end;gap:6px}
 .od-odd{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .od-odd span,.od-odd em{display:block;white-space:nowrap}
-.od-odd small{margin-right:3px;font-size:11px;font-weight:600;opacity:.75}
-.od-odd.has-moved span{color:#6a7a8a;font-size:13px}
-.od-odd em,.od-totals em{font-style:normal;font-weight:700}
-.od-odd em{margin-top:3px;padding:3px 8px;border-radius:6px;font-size:15px}
-.od-totals em{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;font-size:12px}
+.od-odd em{font-style:normal;font-weight:700}
+.od-odd em{margin-top:2px;padding:1px 6px;border-radius:5px;font-size:12.5px}
 .od em.up{background:#e0f4ea;color:#0f6f4c}.od em.down{background:#fde7e9;color:#b9242f}.od em.closed{background:#eceff2;color:#526273}
-.od-leg-side .selection-status-buttons{margin:0}
 .od-ticket footer{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:11px 14px}
 .od-ticket footer:empty{display:none}
 .od-ticket footer button{height:38px;border-radius:8px;font-weight:600}
@@ -159,6 +157,8 @@
 .od-row{display:grid;gap:5px;padding:9px 12px;border-bottom:1px solid #f0f3f6}
 .od-row:hover{background:#f7f9fb}
 .od-row:focus-visible{outline-offset:-2px!important}
+.od-row>span:has(.auto){flex-wrap:wrap}
+.od-row>span:has(.auto) small{flex-basis:100%}
 .od-row>span{display:flex;align-items:center;gap:6px;min-width:0}
 .od-row .od-dot{width:7px;height:7px}
 .od-row b,.od-row small{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -170,7 +170,7 @@
 .od-status.offer{background:#ece9fb;color:#5a45ab}
 .od-status.accepted{background:#e4eefa;color:#235f9b}
 .od-status.won{background:#dcf3e7;color:#0f6f4c}
-.od-status.lost,.od-status.rejected{background:#fde7e9;color:#b9242f}
+.od-status.lost,.od-status.rejected,.od-status.auto{background:#fde7e9;color:#b9242f}
 
 /* Create-panel dialog */
 #deskCreate,#deskBulk{max-width:none;width:100%}
@@ -205,7 +205,6 @@
  .od input,.od select{height:42px;font-size:16px}
  .od-icon{width:42px;height:42px}
  .od-ticket footer button{height:44px}
- .od .selection-status-icon{width:34px;height:34px}
  .od-done{height:42px}
  .od-chips button{height:40px;border-radius:20px}
 }
