@@ -223,7 +223,7 @@ async function accountPage(ctx,id,tab='profile'){
 
 async function offerDialog(b,onComplete){
   const selections=b.selections||[];
-  showDialog('Ofertë · '+(b.ticket_code||'T-'+b.id),`<form id="offerForm" class="offer-form"><div class="offer-summary"><strong>${esc(b.username||'#'+b.user_id)}</strong><span>Shuma: ${money(b.stake)}</span><span>Fitimi: <b id="offerPotential">${money(b.potential_win)}</b></span></div><div class="offer-selections">${selections.map(s=>`<label class="selection-row"><span><strong>${esc(s.home_team||s.home)} – ${esc(s.away_team||s.away)}</strong><small>${esc(s.market)} · ${esc(s.selection)}</small></span><input aria-label="Koeficienti për ${esc(s.selection)}" name="${s.id}" type="number" min="1.01" max="${Number(s.odd)}" step="0.01" value="${Number(s.odd)}" required></label>`).join('')}</div><div class="offer-footer"><span>Lojtari duhet ta pranojë ofertën.</span><button class="button primary">Dërgo ofertën</button></div></form>`,'OFERTË KOEFICIENTËSH');
+  showDialog('Ofertë · '+(b.ticket_code||'T-'+b.id),`<form id="offerForm" class="offer-form"><div class="offer-summary"><strong>${esc(b.username||'#'+b.user_id)}</strong><span>Shuma: ${money(b.stake)}</span><span>Fitimi: <b id="offerPotential">${money(b.potential_win)}</b></span></div><div class="offer-selections">${selections.map(s=>`<label class="selection-row"><span><strong>${esc(s.home_team||s.home)} – ${esc(s.away_team||s.away)}</strong><small>${esc(s.market)} · ${esc(s.selection)}${oddsNow(s.odd,s.currentOdd)?` · Tregu tani: <b>${oddsNow(s.odd,s.currentOdd).text}</b>`:''}</small></span><input aria-label="Koeficienti për ${esc(s.selection)}" name="${s.id}" type="number" min="1.01" max="${Number(s.odd)}" step="0.01" value="${Number(s.odd)}" required></label>`).join('')}</div><div class="offer-footer"><span>Lojtari duhet ta pranojë ofertën.</span><button class="button primary">Dërgo ofertën</button></div></form>`,'OFERTË KOEFICIENTËSH');
   $('dialog').classList.add('offer-dialog');
   $('offerForm').oninput=()=>{$('offerPotential').textContent=money(Number(b.stake)*[...$('offerForm').querySelectorAll('input')].reduce((n,i)=>n*Number(i.value||0),1));};
   bindForm('offerForm',async f=>{await api('/api/operator/tickets/'+b.id+'/offer','POST',{offers:[...f].map(([id,odd])=>({id:Number(id),odd:Number(odd)}))});$('dialog').close();await onComplete();notice('Oferta iu dërgua lojtarit · '+(b.ticket_code||'T-'+b.id)+'.');});
@@ -239,20 +239,32 @@ function selectionStatusButtons(b,s){
  const selected=s.resultStatus||s.result_status||'pending';
  return '<span class="selection-status-buttons" role="group" aria-label="Rezultati i përzgjedhjes">'+[['won','Fituese','✓'],['pending','Në pritje','◷'],['lost','Humbëse','×']].map(([status,label,symbol])=>'<button type="button" class="selection-status-icon '+status+'" data-selection-status="'+status+'" data-bet-id="'+Number(b.id)+'" data-selection-id="'+Number(s.id)+'" title="'+label+'" aria-label="'+label+'" aria-pressed="'+(selected===status)+'">'+symbol+'</button>').join('')+'</span>';
 }
+// The ticket keeps the odds the player took; the market price now is shown next to them.
+function oddsNow(taken,now){
+  taken=Number(taken);if(now==null||!(taken>1))return null;now=Number(now);
+  if(!(now>1))return {state:'closed',text:'Mbyllur'};
+  return Math.abs(now-taken)<.005?null:{state:now>taken?'up':'down',text:(now>taken?'▲ ':'▼ ')+now.toFixed(2)};
+}
+function ticketOddsNow(b){
+  const legs=b.selections||[];if(b.system_size||!legs.length)return null;
+  if(legs.some(s=>s.currentOdd!=null&&!(Number(s.currentOdd)>1)))return {state:'closed',text:'Mbyllur'};
+  if(!legs.some(s=>oddsNow(s.odd,s.currentOdd)))return null;
+  return oddsNow(b.total_odds,legs.reduce((n,s)=>n*Number(s.currentOdd??s.odd),1));
+}
 function operatorTicketCard(b,games,alert=Infinity){
   const selections=b.selections||[],kind=operatorTicketKind(b),kindLabel={prematch:'Prematch',live:'Live',mixed:'Live + Prematch',unknown:'Pa tip'}[kind];
   const chain=[b.supermanager_username,b.agent_username].filter(Boolean).map(esc).join(' › '),repeats=Number(b.repeatCount)||1;
-  const kindClass=kind==='prematch'?'prematch':'live',form=b.system_size?'Sistem '+Number(b.system_size)+'/'+selections.length:selections.length===1?'Single':'Multi · '+selections.length;
+  const totalNow=ticketOddsNow(b),kindClass=kind==='prematch'?'prematch':'live',form=b.system_size?'Sistem '+Number(b.system_size)+'/'+selections.length:selections.length===1?'Single':'Multi · '+selections.length;
   const selectionRow=s=>{
-    const g=games.get(String(s.gameId??s.game_id)),live=(s.acceptanceType||s.acceptance_type)==='live',odd=Number(s.odd),now=Number(s.currentOdd);
-    const moved=now>1&&odd>1&&Math.abs(now-odd)>.0001?`<em class="${now>odd?'up':'down'}" title="Koeficienti i tregut tani">tani ${now.toFixed(2)}</em>`:'';
+    const g=games.get(String(s.gameId??s.game_id)),live=(s.acceptanceType||s.acceptance_type)==='live',odd=Number(s.odd),now=oddsNow(s.odd,s.currentOdd);
+    const moved=now?`<em class="${now.state}" title="Koeficienti i tregut tani"><small>Tani</small> ${now.text}</em>`:'';
     const result=g?`<b class="od-score">${esc(g.result||'—')}${g.current_minute!=null?` <i>${esc(g.current_minute)}</i>`:''}</b>`:'';
-    return `<li class="od-leg"><div class="od-leg-main"><strong>${live?'<i class="od-live-dot" title="Live"></i>':''}${esc(s.home||s.home_team)} – ${esc(s.away||s.away_team)}${result}</strong><span>${esc(s.market)}: <b>${esc(s.selection)}</b></span><small>${esc(s.league||'')}${s.eventTime||s.event_time?' · '+esc(date(s.eventTime||s.event_time)):''}</small></div><div class="od-leg-side"><span class="od-odd">${odd>1?odd.toFixed(2):'Mbyllur'}${moved}</span>${selectionStatusButtons(b,s)}</div></li>`;
+    return `<li class="od-leg"><div class="od-leg-main"><strong>${live?'<i class="od-live-dot" title="Live"></i>':''}${esc(s.home||s.home_team)} – ${esc(s.away||s.away_team)}${result}</strong><span>${esc(s.market)}: <b>${esc(s.selection)}</b></span><small>${esc(s.league||'')}${s.eventTime||s.event_time?' · '+esc(date(s.eventTime||s.event_time)):''}</small></div><div class="od-leg-side"><span class="od-odd ${now?'has-moved':''}"><span title="Koeficienti kur u vendos bileta">${now?'<small>Bileta</small> ':''}${odd>1?odd.toFixed(2):'Mbyllur'}</span>${moved}</span>${selectionStatusButtons(b,s)}</div></li>`;
   };
   return `<article class="od-ticket ${kindClass} ${Number(b.potential_win)>=alert?'is-alert':''}" data-operator-ticket="${Number(b.id)}">
     <header><div><a href="#/ticket/${Number(b.id)}">${esc(b.ticket_code||'T-'+b.id)}</a><span class="od-kind ${kindClass}">${kindLabel}</span></div><time>${esc(date(b.created_at))}</time></header>
     <div class="od-owner"><strong>${esc(b.username||'#'+b.user_id)}</strong>${chain?`<span>${chain}</span>`:''}<b class="od-repeat ${repeats>3?'high':''}" title="Ky përdorues ka luajtur të njëjtin kombinim ${repeats} herë" aria-label="Kombinimi i luajtur ${repeats} herë">${repeats}×</b></div>
-    <dl class="od-totals"><div><dt>Lloji</dt><dd>${form}</dd></div><div><dt>Shuma</dt><dd>${money(b.stake)}</dd></div><div><dt>Koeficienti</dt><dd>${Number(b.total_odds).toFixed(2)}</dd></div><div><dt>Fitimi</dt><dd>${money(b.potential_win)}</dd></div></dl>
+    <dl class="od-totals"><div><dt>Lloji</dt><dd>${form}</dd></div><div><dt>Shuma</dt><dd>${money(b.stake)}</dd></div><div><dt>Koeficienti</dt><dd>${Number(b.total_odds).toFixed(2)}${totalNow?`<em class="${totalNow.state}" title="Koeficienti total me çmimet e tregut tani">${totalNow.text}</em>`:''}</dd></div><div><dt>Fitimi</dt><dd>${money(b.potential_win)}</dd></div></dl>
     ${b.autoReviewReason?`<p class="od-note">Shqyrtim manual: ${esc(b.autoReviewReason)}</p>`:''}${b.offer?.status==='pending'?'<p class="od-note">Oferta u dërgua · në pritje të lojtarit</p>':''}
     <ul class="od-legs">${selections.map(selectionRow).join('')}</ul>
     <footer>${can('bets.accept')?`<button type="button" class="od-accept" data-operator-action="accept" data-ticket-id="${Number(b.id)}">Prano</button>`:''}${can('bets.offer_odds')?`<button type="button" class="od-offer" data-operator-action="offer" data-ticket-id="${Number(b.id)}">Oferto</button>`:''}${can('bets.cancel')?`<button type="button" class="od-refuse" data-operator-action="cancel" data-ticket-id="${Number(b.id)}">Refuzo</button>`:''}</footer></article>`;
@@ -286,6 +298,8 @@ function deskPanels(saved,narrow=false){
   return (panels.length?panels:defaults).map(p=>({...p,collapsed:p.collapsed??narrow}));
 }
 const deskStatus=b=>b.status==='pending'&&b.offer?.status==='pending'?['offer','Ofertë']:({pending:['pending','Në pritje'],accepted:['accepted','Pranuar'],won:['won','Fituese'],lost:['lost','Humbëse'],rejected:['rejected','Refuzuar'],cancelled:['cancelled','Anuluar']}[b.status]||['void',b.status==='void'?'E pavlefshme':String(b.status)]);
+// Latest Tickets is narrow: the hour for today's tickets, day and month for older ones.
+function deskTime(value){const raw=String(value||''),d=new Date(raw.includes('T')?raw:raw.replace(' ','T')+'Z'),two=n=>String(n).padStart(2,'0');if(!value||isNaN(d))return '—';return d.toDateString()===new Date().toDateString()?two(d.getHours())+':'+two(d.getMinutes()):two(d.getDate())+'/'+two(d.getMonth()+1);}
 let operatorDesk=null;
 async function operatorAcceptPage(ctx){
   const initial=await ctx.get('/api/operator/tickets?status=pending');if(!ctx.valid())return;
@@ -300,7 +314,7 @@ async function operatorAcceptPage(ctx){
     <nav class="od-tabs" id="deskTabs" aria-label="Panelet"></nav>
     <div class="od-work"><div class="od-panels" id="deskPanels"></div>
     <aside class="od-panel od-recent" data-panel="recent"><header class="od-head"><h2>Latest Tickets</h2><button type="button" class="od-icon" data-desk="refresh" title="Rifresko" aria-label="Rifresko">${icon('refresh')}</button></header>
-      <div class="od-recent-filters"><select data-recent="type" aria-label="Filtro sipas tipit"><option value="">Çdo tip</option><option value="prematch">Prematch</option><option value="live">Live</option></select><select data-recent="status" aria-label="Filtro sipas statusit"><option value="">Çdo status</option>${[['pending','Në pritje'],['accepted','Pranuar'],['won','Fituese'],['lost','Humbëse'],['rejected','Refuzuar'],['cancelled','Anuluar']].map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div>
+      <div class="od-recent-filters"><select data-recent="type" aria-label="Filtro sipas tipit"><option value="">Tipi</option><option value="prematch">Prematch</option><option value="live">Live</option></select><select data-recent="status" aria-label="Filtro sipas statusit"><option value="">Statusi</option>${[['pending','Në pritje'],['accepted','Pranuar'],['won','Fituese'],['lost','Humbëse'],['rejected','Refuzuar'],['cancelled','Anuluar']].map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div>
       <div class="od-recent-rows" id="operatorRecentRows"><p class="od-empty">Duke ngarkuar…</p></div></aside></div></div>`);
 
   function control(p,key){
@@ -348,7 +362,7 @@ async function operatorAcceptPage(ctx){
     const outside=tickets.filter(b=>!panels.some(p=>deskMatches(b,p))).length;$('deskOutside').hidden=!outside;$('deskOutside').textContent=outside+' të fshehura nga filtrat';
   }
   function drawRecent(){
-    const rows=recent.filter(b=>!recentType||deskMode(b)===recentType),html=rows.map(b=>{const [status,label]=deskStatus(b),mode=deskMode(b);return `<a class="od-row" href="#/ticket/${Number(b.id)}"><span class="od-row-main"><strong>${esc(b.username||'Lojtar')}</strong><small>${esc(b.ticket_code||'T-'+b.id)} · <b class="${mode}">${DESK_MODES[mode]}</b></small><small>${esc(date(b.created_at))}</small></span><span class="od-row-side"><strong>${money(b.stake)}</strong><em class="od-status ${status}">${esc(label)}</em></span></a>`;}).join('')||'<p class="od-empty">Nuk ka bileta.</p>';
+    const rows=recent.filter(b=>!recentType||deskMode(b)===recentType),html=rows.map(b=>{const [status,label]=deskStatus(b),mode=deskMode(b);return `<a class="od-row" href="#/ticket/${Number(b.id)}" title="${esc((b.ticket_code||'T-'+b.id)+' · '+DESK_MODES[mode]+' · '+date(b.created_at))}"><span><i class="od-dot ${mode}" aria-label="${DESK_MODES[mode]}"></i><b>${esc(b.username||'Lojtar')}</b><strong>${money(b.stake)}</strong></span><span><small>${esc(b.ticket_code||'T-'+b.id)} · ${deskTime(b.created_at)}</small><em class="od-status ${status}">${esc(label)}</em></span></a>`;}).join('')||'<p class="od-empty">Nuk ka bileta.</p>';
     const box=$('operatorRecentRows');if(box._html!==html){box.innerHTML=html;box._html=html;}
   }
   async function loadRecent(){const seq=++recentSeq,d=await ctx.get('/api/operator/tickets?recent=1'+(recentStatus?'&status='+recentStatus:''));if(ctx.valid()&&seq===recentSeq){recent=d.tickets;drawRecent();}}
@@ -382,7 +396,7 @@ async function operatorAcceptPage(ctx){
   async function ticketAction(id,action){
     if(busy.has(id))return;const ticket=tickets.find(b=>Number(b.id)===id),code=ticket?.ticket_code||'T-'+id;busy.add(id);draw();
     try{
-      if(action==='offer'){const {bet}=await ctx.get('/api/admin/bets/'+id);if(!ctx.valid())return;if(bet.status!=='pending')throw Error('Bileta është shqyrtuar tashmë.');await offerDialog(bet,async()=>{if(ctx.valid())await load();});}
+      if(action==='offer'){const {bet}=await ctx.get('/api/admin/bets/'+id);if(!ctx.valid())return;if(bet.status!=='pending')throw Error('Bileta është shqyrtuar tashmë.');const now=new Map((tickets.find(b=>Number(b.id)===id)?.selections||[]).map(s=>[Number(s.id),s.currentOdd]));bet.selections=(bet.selections||[]).map(s=>({...s,currentOdd:now.get(Number(s.id))}));await offerDialog(bet,async()=>{if(ctx.valid())await load();});}
       else{await(action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/cancel','POST',{}));handled.add(id);if(!ctx.valid())return;tickets=tickets.filter(b=>Number(b.id)!==id);say(code+(action==='accept'?' u pranua.':' u refuzua.'));loadRecent().catch(()=>{});}
     }catch(error){if(ctx.valid())say(error.message,true);}
     finally{busy.delete(id);if(ctx.valid())draw();}

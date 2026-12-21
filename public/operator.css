@@ -63,7 +63,7 @@
 .od-create:hover{background:#0f6f51}
 .od-create .icon{width:16px;height:16px}
 
-.od-work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(270px,21vw,340px);gap:12px;padding:12px}
+.od-work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(196px,14vw,220px);gap:12px;padding:12px}
 .od-panels{--n:2;min-width:0;display:grid;grid-auto-flow:column;grid-template-rows:minmax(0,1fr);grid-auto-columns:max(330px,calc((100% - 12px*(var(--n) - 1))/var(--n)));gap:12px;overflow-x:auto}
 .od-panel{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #e3e8ed;border-radius:12px;container-type:inline-size}
 .od-panel.is-editing{border-color:#138360;box-shadow:0 0 0 1px #138360}
@@ -137,7 +137,13 @@
 .od-score{margin-left:8px;color:#bd2f3a;white-space:nowrap}.od-score i{font-style:normal;font-weight:500;font-size:11.5px}
 .od-leg-side{flex:none;display:grid;justify-items:end;gap:6px}
 .od-odd{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
-.od-odd em{display:block;font-size:11px;font-style:normal;font-weight:600}.od-odd em.up{color:#0f7a57}.od-odd em.down{color:#c22935}
+.od-odd span,.od-odd em{display:block;white-space:nowrap}
+.od-odd small{margin-right:3px;font-size:11px;font-weight:600;opacity:.75}
+.od-odd.has-moved span{color:#6a7a8a;font-size:13px}
+.od-odd em,.od-totals em{font-style:normal;font-weight:700}
+.od-odd em{margin-top:3px;padding:3px 8px;border-radius:6px;font-size:15px}
+.od-totals em{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;font-size:12px}
+.od em.up{background:#e0f4ea;color:#0f6f4c}.od em.down{background:#fde7e9;color:#b9242f}.od em.closed{background:#eceff2;color:#526273}
 .od-leg-side .selection-status-buttons{margin:0}
 .od-ticket footer{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:11px 14px}
 .od-ticket footer:empty{display:none}
@@ -146,19 +152,20 @@
 .od-offer{background:#edf1f5;color:#2f4356}.od-offer:hover:not(:disabled){background:#e1e8ee}
 .od-refuse{background:#fdecee;color:#b9242f}.od-refuse:hover:not(:disabled){background:#fadadd}
 
-.od-recent-filters{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px;background:#fafbfc;border-bottom:1px solid #edf1f4}
+.od-recent-filters{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;background:#fafbfc;border-bottom:1px solid #edf1f4}
+.od-recent-filters select{padding:0 2px 0 7px;font-size:12px}
+.od-recent .od-head{padding:0 6px 0 12px}
 .od-recent-rows{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
-.od-row{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid #f0f3f6}
+.od-row{display:grid;gap:5px;padding:9px 12px;border-bottom:1px solid #f0f3f6}
 .od-row:hover{background:#f7f9fb}
 .od-row:focus-visible{outline-offset:-2px!important}
-.od-row-main{min-width:0;display:grid;gap:2px}
-.od-row-main strong,.od-row-main small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.od-row-main strong{font-weight:600}
-.od-row-main small{color:#7a8998;font-size:11.5px}
-.od-row-main small b{color:#2c659e;font-weight:600}.od-row-main small b.live{color:#bd2f3a}
-.od-row-side{flex:none;display:grid;align-content:space-between;justify-items:end;gap:6px}
-.od-row-side strong{font-size:14px;font-variant-numeric:tabular-nums}
-.od-status{padding:3px 9px;border-radius:6px;background:#eef2f5;color:#526273;font-size:11.5px;font-style:normal;font-weight:700}
+.od-row>span{display:flex;align-items:center;gap:6px;min-width:0}
+.od-row .od-dot{width:7px;height:7px}
+.od-row b,.od-row small{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.od-row b{font-weight:600}
+.od-row small{color:#7a8998;font-size:11.5px;font-variant-numeric:tabular-nums}
+.od-row strong{flex:none;font-size:13px;font-variant-numeric:tabular-nums}
+.od-status{flex:none;padding:2px 7px;border-radius:6px;background:#eef2f5;color:#526273;font-size:11px;font-style:normal;font-weight:700}
 .od-status.pending{background:#fff1d4;color:#8a5b0c}
 .od-status.offer{background:#ece9fb;color:#5a45ab}
 .od-status.accepted{background:#e4eefa;color:#235f9b}
