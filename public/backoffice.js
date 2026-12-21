@@ -238,8 +238,9 @@ function oddsNow(taken,now){
 }
 function operatorTicketCard(b,games,alert=Infinity){
   const selections=b.selections||[],kind=operatorTicketKind(b),kindLabel={prematch:'Prematch',live:'Live',mixed:'Live + Prematch',unknown:'Pa tip'}[kind];
-  // Everyone the player belongs to, each with how often this ticket was played under them.
-  const chain=(b.chain?.length?b.chain:[{username:b.username||'#'+b.user_id,role:'user',count:1}]).map(a=>`<li class="${a.role==='user'?'is-player':''}" title="${esc((labels[a.role]||a.role)+' '+a.username+': kjo biletë është luajtur '+a.count+' herë')}"><span>${esc(a.username)}</span><b class="${a.count>3?'high':''}">${Number(a.count)}</b></li>`).join('');
+  // The last three of the hierarchy (manager, agent, player), each with how often this ticket
+  // was played under them.
+  const chain=(b.chain?.length?b.chain.slice(-3):[{username:b.username||'#'+b.user_id,role:'user',count:1}]).map(a=>`<li class="${a.role==='user'?'is-player':''}" title="${esc((labels[a.role]||a.role)+' '+a.username+': kjo biletë është luajtur '+a.count+' herë')}"><span>${esc(a.username)}</span><b class="${a.count>3?'high':''}">${Number(a.count)}</b></li>`).join('');
   const kindClass=kind==='prematch'?'prematch':'live',form=b.system_size?'Sistem '+Number(b.system_size)+'/'+selections.length:selections.length===1?'Single':'Multi · '+selections.length;
   const selectionRow=s=>{
     const g=games.get(String(s.gameId??s.game_id)),live=(s.acceptanceType||s.acceptance_type)==='live',odd=Number(s.odd),now=oddsNow(s.odd,s.currentOdd);

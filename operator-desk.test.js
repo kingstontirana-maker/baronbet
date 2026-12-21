@@ -54,3 +54,11 @@ test('a moved or closed market is shown beside the odds the player took',()=>{
  assert.equal(now(2,1.85),'down ▼ 1.85');assert.equal(now(2,2.2),'up ▲ 2.20');assert.equal(now(2,0),'closed Mbyllur');
  assert.equal(now(2,2),null);assert.equal(now(2,null),null,'not checked yet');
 });
+
+test('the card shows the last three of the hierarchy with their counts',()=>{
+ const card=vm.runInNewContext("const labels={},can=()=>false,esc=String,date=String,money=String;"+slice('function operatorTicketKind(','function selectionStatusButtons(')+slice('function oddsNow(','// ---- Operator ticket desk')+';operatorTicketCard');
+ const chain=['partner','admin','senior','manager','agent','user'].map((role,i)=>({username:role+'X',role,count:6-i}));
+ const shown=html=>[...html.matchAll(/<span>(\w+)<\/span><b class="(\w*)">(\d+)<\/b>/g)].map(m=>m[1]+' '+m[3]);
+ assert.deepEqual(shown(card(ticket(['live'],{chain}),new Map())),['managerX 3','agentX 2','userX 1']);
+ assert.deepEqual(shown(card(ticket(['live'],{chain:chain.slice(-2)}),new Map())),['agentX 2','userX 1']);
+});
