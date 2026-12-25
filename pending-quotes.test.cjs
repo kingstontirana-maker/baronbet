@@ -46,3 +46,22 @@ const init=require('sql.js');
  run("UPDATE bet_selections SET acceptance_type='prematch' WHERE id=1");sport='1';r=await quotes.refresh({id:1});assert.equal(r.refused,null);
  console.log('Pending quotes: moved and closed markets are reported without rewriting the ticket PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Provider pushes: a goal refuses at once and without asking the provider again.
+(async()=>{
+ const {createPushedScores}=require('./ticket-rti');const db=new (await init()).Database();
+ db.run("CREATE TABLE bets(id INTEGER,status TEXT,user_id INTEGER); CREATE TABLE bet_selections(id INTEGER,bet_id INTEGER,game_id TEXT,coef_id TEXT,market_id TEXT,market TEXT,selection TEXT,odd REAL,special_value TEXT,acceptance_type TEXT,sport_id TEXT,home_team TEXT,away_team TEXT,placed_info TEXT); INSERT INTO bets VALUES(1,'pending',7),(2,'pending',7),(3,'pending',7);");
+ for(const [id,type,sport] of [[1,'live','1'],[2,'prematch','1'],[3,'live','2']])db.run('INSERT INTO bet_selections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[id,id,'g','c','m','Rezultat Final','1',2,'',type,sport,'A','B',JSON.stringify({score:'1-0',events:''})]);
+ const all=(sql,args=[])=>{const s=db.prepare(sql);s.bind(args);const rows=[];while(s.step())rows.push(s.getAsObject());s.free();return rows;};
+ let asked=0,rest='1-0';const refused=[],pushed=createPushedScores();
+ const quotes=require('./pending-quotes')({all,get:(...a)=>all(...a)[0],run:(sql,a)=>db.run(sql,a),tx:fn=>fn(),pushed,validateSelections:async selections=>{asked++;return {current:selections,changed:[],invalid:[],details:new Map([['g',[{home_team:'A',away_team:'B',result:rest,result_list:''}]]]),sports:new Map()};},onRefuse:(id,why)=>{refused.push([id,why.kind,why.reason]);db.run("UPDATE bets SET status='rejected' WHERE id=?",[id]);}});
+ pushed.set('g','0-0','30:00');quotes.push('g');assert.deepEqual(refused,[],'an older score is not a goal');
+ await new Promise(r=>setTimeout(r,20));
+ pushed.set('g','1-1','31:00');quotes.push('g');
+ assert.deepEqual(refused,[[1,'goal','Gol pas vendosjes: A – B 1-0 → 1-1 (31:00)']],'refused in the same instant; prematch and basketball stay');
+ await new Promise(r=>setTimeout(r,20));assert.equal(refused.length,1);
+ // The provider's page is behind its own push: acceptance uses the pushed score.
+ db.run("UPDATE bets SET status='pending' WHERE id=1");const r=await quotes.refresh({id:1,fresh:true});assert.equal(r.refused.kind,'goal');
+ pushed.clear();db.run("UPDATE bets SET status='pending' WHERE id=1");assert.equal((await quotes.refresh({id:1,fresh:true})).refused,null);
+ console.log('Pending quotes: provider pushes PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});

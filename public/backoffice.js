@@ -385,7 +385,7 @@ async function operatorAcceptPage(ctx){
     clearTimeout(rtiTimer);const ids=[...new Set(panels.flatMap(p=>[...(cards.get(p.id)||new Map()).keys()].filter(id=>rtiOpen(p,id))))];
     if(!ids.length||!ctx.valid())return;rtiBusy=true;
     try{if(!document.hidden){const d=await ctx.get('/api/operator/tickets-rti?ids='+ids.slice(0,100).join(',')+'&markets='+ids.filter(id=>rtiMarkets.has(id)).join(','));if(ctx.valid()){for(const t of d.tickets)rtiData.set(t.id,t);drawAllRti();}}}catch{}
-    finally{rtiBusy=false;if(ctx.valid()){rtiTimer=setTimeout(loadRti,rtiAgain?0:2000);rtiAgain=false;}}
+    finally{rtiBusy=false;if(ctx.valid()){rtiTimer=setTimeout(loadRti,rtiAgain?0:1000);rtiAgain=false;}}
   }
   function draw(){
     panels.forEach(drawList);const live=new Set(tickets.map(b=>Number(b.id)));for(const id of rtiData.keys())if(!live.has(id)){rtiData.delete(id);rtiMarkets.delete(id);}
@@ -409,6 +409,14 @@ async function operatorAcceptPage(ctx){
   }
   async function loop(){if(!ctx.valid())return;try{if(!document.hidden)await load();}finally{if(ctx.valid()){clearTimeout(routeTimer);routeTimer=setTimeout(loop,3000);}}}
   operatorDesk={reload:load,say};
+  // The server says when a ticket arrives or is refused and when a match changes, so nothing
+  // waits for the next refresh; the timed refresh stays for when this connection is down.
+  const push=new EventSource('/api/notifications/stream?token='+encodeURIComponent(sessionToken));let soon=0,lastLoad=0;
+  ctx.signal.addEventListener('abort',()=>push.close(),{once:true});
+  const hurry=()=>{if(soon)return;soon=setTimeout(()=>{soon=0;lastLoad=Date.now();if(ctx.valid()&&!document.hidden)load().catch(()=>{});},Math.max(100,1000-(Date.now()-lastLoad)));};
+  push.addEventListener('ticket-new',hurry);
+  push.addEventListener('ticket-gone',e=>{if(!ctx.valid())return push.close();try{const id=Number(JSON.parse(e.data).betId);handled.add(id);tickets=tickets.filter(b=>Number(b.id)!==id);draw();}catch{}hurry();});
+  push.addEventListener('match-changed',()=>{hurry();void loadRti();});
 
   function createDialog(){
     showDialog('Krijo panel',`<form id="deskCreate" class="form-stack"><label>Emri i panelit<input name="name" maxlength="32" placeholder="p.sh. Shuma të mëdha" required></label><div class="od-modes" role="radiogroup" aria-label="Biletat e panelit">${Object.entries(DESK_MODES).map(([v,l])=>`<label><input type="radio" name="mode" value="${v}" ${v==='both'?'checked':''}><span>${l}</span></label>`).join('')}</div><div class="od-pick-head"><strong>Filtrat</strong><button type="button" id="deskPickAll">Hiq të gjithë</button></div><div class="od-pick">${Object.entries(DESK_FILTERS).map(([key,f])=>`<label><input type="checkbox" name="filter" value="${key}" checked><span>${f.label}</span></label>`).join('')}</div><div class="form-actions"><button class="button primary">Krijo panelin</button><button type="button" class="button" data-close-dialog>Anulo</button></div></form>`,'BILETAT');
@@ -508,7 +516,7 @@ async function ticketPage(ctx,id){const {bet:b}=await ctx.get('/api/admin/bets/'
     const btn=$('ticketRti'),box=$('ticketRtiBox');let markets=false,data=null,timer;
     const show=()=>rtiFill(box,rtiHtml(data,markets));
     const read=async()=>{clearTimeout(timer);try{const d=await ctx.get('/api/operator/tickets-rti?ids='+id+(markets?'&markets='+id:''));if(!ctx.valid()||box.hidden)return;data=d.tickets[0]||data;show();}catch(error){if(ctx.valid()&&!data)box.textContent=error.message;}
-      clearTimeout(timer);if(ctx.valid()&&!box.hidden&&(!data||data.open))timer=setTimeout(read,2000);};
+      clearTimeout(timer);if(ctx.valid()&&!box.hidden&&(!data||data.open))timer=setTimeout(read,1000);};
     btn.onclick=()=>{box.hidden=!box.hidden;btn.setAttribute('aria-pressed',!box.hidden);if(!box.hidden){show();void read();}else clearTimeout(timer);};
     box.onclick=e=>{if(e.target.closest('[data-desk="rti-markets"]')){markets=!markets;show();void read();}};
   }
@@ -659,7 +667,7 @@ async function renderRoute(){
   const navKey=managementRoute?'user-management':key==='account'?'accounts':key==='ticket'?'bets':key;const module=modules.find(m=>m.key===navKey);
   document.querySelectorAll('[data-nav]').forEach(a=>{const selected=a.dataset.nav===navKey;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   closeMobile();$('content').innerHTML='<div class="loading"><span class="spinner"></span>Duke ngarkuar të dhënat…</div>';if(module)heading(module.title,module.description,module.group||'CONTROL CENTER',key==='live'?'':button('Rifresko','refresh','','refresh'));
-  const ctx={get:url=>api(url,'GET',undefined,undefined,routeAbort.signal),valid:()=>version===routeVersion,commit:html=>{if(version!==routeVersion)return;$('content').innerHTML=html;$('updated').textContent='Përditësuar '+new Date().toLocaleTimeString('sq-AL',{hour:'2-digit',minute:'2-digit'});}};
+  const ctx={get:url=>api(url,'GET',undefined,undefined,routeAbort.signal),signal:routeAbort.signal,valid:()=>version===routeVersion,commit:html=>{if(version!==routeVersion)return;$('content').innerHTML=html;$('updated').textContent='Përditësuar '+new Date().toLocaleTimeString('sq-AL',{hour:'2-digit',minute:'2-digit'});}};
   try{
     if(key==='search'){if(!can('users.view'))throw Error('Nuk keni permission për kërkim.');return await searchPage(ctx,query);}
     if(!module||!allowed(module))throw Error('Nuk keni akses në këtë seksion.');

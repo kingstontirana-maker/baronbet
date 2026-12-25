@@ -53,6 +53,19 @@ function cornerVerdict({market,live,placed,now}){
  if(after.some(c=>!known.has(c.id)))return 'corner';
  return before.some(c=>!ids.has(c.id))?'unknown':null;
 }
+// Whether one score has a goal the other does not know yet; a lower score never counts.
+function isAhead(a,b){const x=scoreOf(a)?.split('-').map(Number),y=scoreOf(b)?.split('-').map(Number);return !!x&&!!y&&(x[0]>y[0]||x[1]>y[1]);}
+// Scores the provider pushes over its live connection, usually before its pages show them.
+function createPushedScores({ttlMs=60000,clock=Date.now}={}){
+ const known=new Map();
+ return {
+  set(gameId,value,minute=''){const score=scoreOf(value);if(!score)return;known.delete(gameId);known.set(gameId,{score,minute:text(minute),at:clock()});if(known.size>5000)known.delete(known.keys().next().value);},
+  get(gameId){const p=known.get(String(gameId));return p&&clock()-p.at<ttlMs?p:null;},
+  // The match as described, moved forward when a pushed goal is not in it yet.
+  freshest(gameId,info){const p=this.get(gameId);return info?.score&&p&&isAhead(p.score,info.score)?{...info,score:p.score,result:p.score,minute:p.minute||info.minute}:info;},
+  clear(){known.clear();}
+ };
+}
 function createTicketRti({dir,run,all,get}){
  const columns=all('PRAGMA table_info(bet_selections)').map(c=>c.name);
  for(const name of ['placed_info','decided_info'])if(!columns.includes(name))run('ALTER TABLE bet_selections ADD COLUMN '+name+' TEXT');
@@ -70,14 +83,14 @@ function createTicketRti({dir,run,all,get}){
  async function snapshot(betId,gameId){try{return JSON.parse(zlib.gunzipSync(await fs.promises.readFile(file(betId,gameId))));}catch(_){return null;}}
  // The match at the moment the ticket was accepted or refused.
  function saveDecided(betId,infos){for(const [gameId,info] of infos||[])if(info)run('UPDATE bet_selections SET decided_info=? WHERE bet_id=? AND game_id=?',[JSON.stringify(info),betId,String(gameId)]);}
- async function read(bet,{matchRows,markets=false}){
+ async function read(bet,{matchRows,markets=false,freshest=(_,info)=>info}){
   const legs=all('SELECT id,game_id,market_id,coef_id,market,selection,special_value,odd,current_odd,acceptance_type,home_team,away_team,league,placed_info,decided_info FROM bet_selections WHERE bet_id=? ORDER BY id',[bet.id]);
   const ids=[...new Set(legs.map(s=>String(s.game_id)))],open=['pending','accepted'].includes(bet.status);
   let reason='';if(bet.rejection){const log=get("SELECT details FROM audit_log WHERE target_type='bet' AND target_id=? AND action IN ('ticket_goal_rejected','ticket_corner_rejected','ticket_market_closed_rejected') ORDER BY id DESC LIMIT 1",[bet.id]);reason=parse(log?.details)?.reason||'';}
   const matches=await Promise.all(ids.map(async gameId=>{
    const own=legs.filter(s=>String(s.game_id)===gameId),first=own[0];
    const data=open?await matchRows(gameId).catch(()=>null):null,stored=markets?await snapshot(bet.id,gameId):null;
-   const now=describe(data),placed=parse(first.placed_info),decided=parse(first.decided_info),shown=now||decided||placed;
+   const now=freshest(gameId,describe(data)),placed=parse(first.placed_info),decided=parse(first.decided_info),shown=now||decided||placed;
    const out={gameId,live:first.acceptance_type!=='prematch',home:shown?.home||first.home_team||'',away:shown?.away||first.away_team||'',league:shown?.league||first.league||'',placed,decided,now,
     goal:!!(placed?.score&&shown?.score&&placed.score!==shown.score),
     corner:own.some(s=>cornerVerdict({market:s.market,live:s.acceptance_type!=='prematch',placed,now:shown})==='corner'),
@@ -94,4 +107,4 @@ function createTicketRti({dir,run,all,get}){
  }
  return {savePlaced,saveSnapshots,saveDecided,snapshot,read};
 }
-module.exports={createTicketRti,describe,parseEvents,scoreOf,scoreVerdict,cornerVerdict,cornersOf,cornerScore,isCornerMarket,marketRows,GOAL_SPORTS};
+module.exports={createTicketRti,createPushedScores,isAhead,describe,parseEvents,scoreOf,scoreVerdict,cornerVerdict,cornersOf,cornerScore,isCornerMarket,marketRows,GOAL_SPORTS};
