@@ -55,11 +55,15 @@ test('the blue theme keeps contrast, alpha and selectors exactly',()=>{
  }
 });
 
-test('without BRAND the platform is served exactly as written (Baronbet)',async t=>{
+test('without BRAND the platform keeps its pages as written and its player site in black and gold (Baronbet)',async t=>{
  const get=await boot(t,{BRAND:''});
  const page=await get('/');
  assert.equal(page.text,fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8'));
  assert.equal((await get('/backoffice.js')).text,fs.readFileSync(path.join(__dirname,'public','backoffice.js'),'utf8'));
- const logo=await get('/assets/brand/bb.png');assert.match(logo.type,/image\/png/);
+ const logo=await get('/assets/brand/bb.png');assert.match(logo.type,/image\/webp/,'gold monogram');
+ // The player site is black and gold: no green is left except where it means won or grass.
+ const site=await get('/euro07.bet/vbet/user/build/main.css?v=1');assert.match(site.type,/text\/css/);
+ assert.doesNotMatch(site.text,/#138360|#00765b|#102d25/i);assert.match(site.text,/\.mybetLiveMark\.won[^}]*#8cffad/);
+ for(const [,url] of site.text.matchAll(/url\(["']?(\/[^"')]+)/g))assert.equal((await get(url)).status,200,url);
  assert.equal((await get('/backoffice.css')).text,fs.readFileSync(path.join(__dirname,'public','backoffice.css'),'utf8'),'Baronbet stays green');
 });

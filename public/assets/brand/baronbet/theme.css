@@ -1,0 +1,147 @@
+/* Baronbet: black and gold. Served after main.css, whose colours brand.js has already moved
+   to this palette; this file holds what is more than a colour. */
+:root{--gold:#f5c84c;--gold-deep:#c8912a;--gold-line:#3a2e14;--card-line:#2b2b2b;--card:linear-gradient(180deg,#1b1b1b,#111);--baron-accent:var(--gold);--baron-heading:#0a0a0a}
+html{color-scheme:dark}
+body,button,input,select,textarea{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Roboto,"Segoe UI",Arial,sans-serif}
+
+/* Header: flat black, the current page in white, balance and account in one pill */
+.top{background:#0a0a0a;border-bottom:1px solid #1c1c1c}
+.mainnav button{color:#9b9b9b;font-weight:500}
+.mainnav button:hover,.mainnav button.active{color:#fff}
+.mainnav button.active:after{content:none}
+.top .actions .userAccount{height:40px;gap:12px;padding:0 5px 0 16px;border-radius:20px;background:#161616}
+.top .balance,.top .balance b{color:var(--gold);font-weight:600}
+.account .userAvatar{border:0;background:#262626}
+.account .userAvatar:before,.account .userAvatar:after{border-color:var(--gold)}
+
+/* Sports */
+.sportsbar,.live-page .sportsbar{background:#050505;border:0;gap:4px;padding:6px 5px 8px;height:auto;overflow-x:auto;scrollbar-width:none}
+.sportsbar::-webkit-scrollbar{display:none}
+.sportsbar .sport,.live-page .sportsbar .sport{height:60px;min-height:60px;box-sizing:border-box;border:1px solid #242424;border-radius:9px;background:linear-gradient(180deg,#171717,#0c0c0c);color:#f1f1f1;gap:5px;padding:4px 2px;justify-content:center}
+.sportsbar .sport:hover{background:#1f1f1f}
+.sportsbar .sport.active,.live-page .sportsbar .sport.active,body:not(.live-page):not(.mybets-page) .sportsbar:not(:has(.active)) .sport[data-category="1"]{border-color:var(--gold);color:#fff;background:radial-gradient(ellipse at 50% 100%,#3b2c0c,#12100b 70%);box-shadow:0 0 7px #f5c84c66,inset 0 0 8px #f5c84c2e}
+.sportsbar .sport:after{content:none!important}
+.sport[data-sport="soccer"] .ico{background-image:url(/assets/sports/1.svg)}
+.sport[data-sport="basketball"] .ico{background-image:url(/assets/sports/2.svg)}
+.sport[data-sport="tennis"] .ico{background-image:url(/assets/sports/5.svg)}
+.sport[data-sport="american"] .ico{background-image:url(/assets/sports/16.svg)}
+.sport[data-sport="badminton"] .ico{background-image:url(/assets/sports/31.svg)}
+.sport[data-category="31"] .ico{background-image:url(/assets/sports/31.svg)}
+.sport[data-category="1"] .ico{background-image:url(/assets/sports/1.svg)}
+.sport[data-category="2"] .ico{background-image:url(/assets/sports/2.svg)}
+.sport[data-category="3"] .ico{background-image:url(/assets/sports/3.svg)}
+.sport[data-category="4"] .ico{background-image:url(/assets/sports/4.svg)}
+.sport[data-category="5"] .ico{background-image:url(/assets/sports/5.svg)}
+.sport[data-category="6"] .ico{background-image:url(/assets/sports/6.svg)}
+.sport[data-category="7"] .ico{background-image:url(/assets/sports/7.svg)}
+.sport[data-category="10"] .ico{background-image:url(/assets/sports/10.svg)}
+.sport[data-category="12"] .ico{background-image:url(/assets/sports/12.svg)}
+.sport[data-category="15"] .ico{background-image:url(/assets/sports/15.svg)}
+.sport[data-category="16"] .ico{background-image:url(/assets/sports/16.svg)}
+.sport[data-category="20"] .ico{background-image:url(/assets/sports/20.svg)}
+.sport[data-category="21"] .ico{background-image:url(/assets/sports/21.svg)}
+.sport[data-category="22"] .ico{background-image:url(/assets/sports/22.svg)}
+.sport[data-category="23"] .ico{background-image:url(/assets/sports/23.svg)}
+.sport[data-category="29"] .ico{background-image:url(/assets/sports/29.svg)}
+:is(.sport[data-category="1"],.sport[data-category="2"],.sport[data-category="3"],.sport[data-category="4"],.sport[data-category="5"],.sport[data-category="6"],.sport[data-category="7"],.sport[data-category="10"],.sport[data-category="12"],.sport[data-category="15"],.sport[data-category="16"],.sport[data-category="20"],.sport[data-category="21"],.sport[data-category="22"],.sport[data-category="23"],.sport[data-category="29"],.sport[data-category="31"],.sport[data-sport="soccer"],.sport[data-sport="basketball"],.sport[data-sport="tennis"],.sport[data-sport="american"],.sport[data-sport="badminton"]) .ico{display:block;width:24px;height:24px;font-size:0!important;background-position:center;background-size:contain;background-repeat:no-repeat;flex:none}
+:is(.sport[data-category="1"],.sport[data-category="2"],.sport[data-category="3"],.sport[data-category="4"],.sport[data-category="5"],.sport[data-category="6"],.sport[data-category="7"],.sport[data-category="10"],.sport[data-category="12"],.sport[data-category="15"],.sport[data-category="16"],.sport[data-category="20"],.sport[data-category="21"],.sport[data-category="22"],.sport[data-category="23"],.sport[data-category="29"],.sport[data-category="31"],.sport[data-sport="soccer"],.sport[data-sport="basketball"],.sport[data-sport="tennis"],.sport[data-sport="american"],.sport[data-sport="badminton"]) .ico>*{display:none!important}
+
+/* Home: headings */
+body:not(.live-page):not(.mybets-page) .leftcontent{background:#050505}
+.sports-home-section{margin-bottom:0;padding-bottom:13px;background:#060606}
+.sports-home-section .sports-section-title{position:relative;min-height:40px;padding:8px 12px 8px 24px;background:linear-gradient(180deg,#111,#0a0a0a);color:#fff;font-size:13px;font-weight:600;border:0}
+.sports-home-section .sports-section-title:before{content:"";position:absolute;left:11px;top:50%;width:3px;height:14px;margin-top:-7px;border-radius:1px;background:linear-gradient(180deg,#ffd76a,#d79a2b)}
+.sports-home-section .sports-section-title:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,#1c1a15,#a87b28 32%,#2a2313 70%,#1c1a15)}
+.sports-home-section .sports-section-title span{color:var(--gold);font-size:11px;font-weight:500}
+.sports-home-section .sports-league-title{min-height:37px;box-sizing:border-box;padding:8px 12px 8px 39px;border:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffe08a'/%3E%3Cstop offset='1' stop-color='%23c58a1d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M6 2h12v2h4v3c0 3-2 5-5 5.3-1 1.7-2.3 2.7-3.8 3V18H16v2h1v2H7v-2h1v-2h2.8v-2.7c-1.5-.3-2.8-1.3-3.8-3C4 12 2 10 2 7V4h4Zm0 4H4v1c0 1.5.8 2.7 2.2 3.1C6 9 6 7.5 6 6Zm12 0c0 1.5 0 3-.2 4.1C19.2 9.7 20 8.5 20 7V6Z' fill='url(%23g)'/%3E%3C/svg%3E") 12px center/17px 17px no-repeat;color:#fff;font-size:12px;font-weight:500;display:flex;align-items:center}
+
+/* Home: match cards */
+.sports-home-section .sports-card-strip{gap:10px;padding:0 5px;background:transparent;scroll-padding-left:5px;scrollbar-width:none}
+.sports-home-section .sports-card-strip::-webkit-scrollbar{display:none}
+.sports-home-section .sports-section-title+.sports-card-strip{padding-top:4px}
+.sports-home-section .sports-fixture{flex:0 0 24%;min-width:220px;border:1px solid var(--card-line);border-radius:8px;background:var(--card);overflow:hidden}
+.sports-home-section .home-match-open:hover{background:#ffffff08}
+.sports-home-section .sports-fixture-teams{padding:8px 9px 3px;gap:5px;min-height:0;color:#f5f5f5;font-size:11px}
+.sports-home-section .sports-fixture-teams>span{line-height:20px}
+.sports-fixture-teams>span::before,.match .team::before{width:20px;height:18px;margin-right:10px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='.7' y2='1'%3E%3Cstop offset='0' stop-color='%236cc0ff'/%3E%3Cstop offset='1' stop-color='%231f7fe0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M8 1 2.5 3.5.5 9.5l4.2 1.7.8-1V21h13V10.2l.8 1 4.2-1.7-2-6L16 1c-1 2-2.3 2.6-4 2.6S9 3 8 1Z' fill='url(%23g)'/%3E%3Cpath d='M8 1c1 2 2.3 2.6 4 2.6S15 3 16 1M5.5 10.2V6.5M18.5 10.2V6.5' fill='none' stroke='%231a66b8' stroke-width='1'/%3E%3Cpath d='M13.8 7.5h2.4v1.7h-2.4Z' fill='%23fff' fill-opacity='.9'/%3E%3C/svg%3E")}
+.sports-fixture-teams>span:nth-child(2)::before,.match .team:nth-child(2)::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='.7' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5a63'/%3E%3Cstop offset='1' stop-color='%23d11c30'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M8 1 2.5 3.5.5 9.5l4.2 1.7.8-1V21h13V10.2l.8 1 4.2-1.7-2-6L16 1c-1 2-2.3 2.6-4 2.6S9 3 8 1Z' fill='url(%23g)'/%3E%3Cpath d='M8 1c1 2 2.3 2.6 4 2.6S15 3 16 1M5.5 10.2V6.5M18.5 10.2V6.5' fill='none' stroke='%23a01222' stroke-width='1'/%3E%3Cpath d='M13.8 7.5h2.4v1.7h-2.4Z' fill='%23fff' fill-opacity='.9'/%3E%3C/svg%3E")}
+.sports-home-section .sports-fixture-meta{align-items:center;padding:4px 9px 6px;min-height:26px;box-sizing:border-box;color:#b9b9b9;font-size:10px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23cfcfcf' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/g%3E%3C/svg%3E") 9px center/10px 10px no-repeat;padding-left:23px}
+.sports-home-section .sports-fixture-meta>span{padding:1px 5px;border-radius:4px;background:#262626;color:#f1f1f1;font-size:9px;line-height:12px}
+.sports-home-section .sports-fixture-odds{border-top:1px solid var(--card-line)}
+.sports-home-section .sports-fixture-odds .odd{flex-direction:column;justify-content:center;gap:1px;height:36px;min-height:36px;padding:0;border-width:0 1px 0 0;border-style:solid;border-color:var(--card-line);background:linear-gradient(180deg,#1a1a1a,#131313);font-size:12px;line-height:14px}
+.sports-home-section .sports-fixture-odds .odd:last-child{border-right:0}
+.home-odd-label{color:#ececec;font-size:9px;line-height:11px}
+
+/* Home: live and upcoming panels */
+.sports-home-section:has(>.sports-live-title){margin:0 5px 13px;padding:0;border:1px solid var(--card-line);border-radius:9px;background:#0d0d0d;overflow:hidden}
+.sports-home-section:has(>#sportsAllLive){border-top-color:#8a6a2a;border-left-color:#5a4520}
+.sports-home-section .sports-live-title{min-height:33px;padding:4px 7px 4px 36px;font-size:15px;font-weight:500;background:radial-gradient(ellipse 90px 40px at 0 0,#6b4f1a99,transparent),linear-gradient(180deg,#1a1814,#101010)}
+.sports-home-section .sports-live-title:after{content:none}
+.sports-home-section .sports-live-title:before{left:8px;width:18px;height:18px;margin-top:-9px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23f5c84c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/g%3E%3C/svg%3E") center/16px 16px no-repeat}
+.sports-home-section #sportsAllLive:before{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffe07a'/%3E%3Cstop offset='1' stop-color='%23f0a818'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M15 1 4 14h6L8 23 20 9h-7Z' fill='url(%23g)'/%3E%3C/svg%3E") center/contain no-repeat}
+.sports-home-section .sports-home-live-head{min-height:24px;box-sizing:border-box;padding:0;align-items:center;background:#191919;border-color:var(--card-line);color:#ededed;font-size:11px}
+.sports-home-live-head>span:first-child{margin:0;padding-left:33px;border:0;line-height:24px;background:url(/assets/sports/gold.svg) 8px center/17px 17px no-repeat}
+.sports-home-section .sports-live-row{height:44px;min-height:44px;background:#0f0f0f;border-color:#232323}
+.sports-home-section .sports-live-row:last-child{border-bottom:0}
+.sports-home-section .sports-live-row>.odd,.today-match-row>.odd{background:linear-gradient(180deg,#191919,#141414);border-color:#262626;font-size:12px}
+.sports-home-section :is(.sports-live-teams,.home-live-score,.home-live-meta){line-height:15px;padding-block:4px}
+.sports-home-section .sports-live-teams{font-size:11px;font-weight:400}
+.sports-home-section .home-live-score{font-size:12px;font-weight:600}
+.sports-home-section .home-live-meta{align-items:flex-start;padding-left:10px}
+.home-live-clock{font-size:10px;color:#f1f1f1}
+.home-live-markets{font-size:9.5px;color:#b5b5b5}
+.today-league-header{background:#191919;color:#ededed}
+
+/* Prices, buttons and the bet slip */
+.odd,.live-odd,.sports-fixture-odds .odd,.live-detail-option,.sports-home-section .sports-live-row>.odd,.sports-home-section .home-live-score,.desktopSlip .pick .pickodd{color:var(--gold)}
+.odd.selected,.live-odd.selected,.sports-home-section .sports-fixture-odds .odd.selected,.sports-home-section .sports-live-row>.odd.selected,.today-match-row>.odd.selected,.live-detail-option.selected{background:linear-gradient(180deg,#ffd76a,#d79f33);color:#171105;box-shadow:none}
+:is(.odd,.live-odd,.live-detail-option).selected :is(span,b,strong,small){color:#171105}
+#authSubmit,#saveOwnPassword,#financeDates button,.place.enabled,.desktopSlip .place.enabled,.mybetsDateRow button{background:linear-gradient(180deg,#ffd76a,#d79f33);border-color:#e8b84c;color:#171105}
+.place.enabled small{color:#171105}
+.mybetsDateRow button:hover{background:#ffdc7a}
+#authModal{background:radial-gradient(ellipse at 50% 0,#5a431455,transparent 60%),#050505}
+body.auth-required{background:#050505}
+#authModal .login-card{background:linear-gradient(180deg,#171717,#0d0d0d);border-color:#4a3a18}
+.login-brand{color:var(--gold)}
+
+.desktopSlip :is(.sliphead,.slipclose,.sliptabs,.slipModeTabs,.slipModeTabs span){border-color:#2b2b2b!important}
+.desktopSlip,.desktopSlip .slipbody,.desktopSlip .emptySlip,.desktopSlip.betslip-empty .slipbody{background:#0e0e0e}
+.desktopSlip .place:not(.enabled){background:#262626;color:#a5a5a5}
+.live-detail-option:not(.selected)>span:first-child{color:#e6e6e6}
+
+/* Account menu and its windows */
+.userMenu{background:#141414;color:#e6e6e6;border:1px solid #3a2e14;border-radius:9px;box-shadow:0 14px 34px #000c;overflow:hidden}
+.userMenu .userMenuHead{border-color:#2b2b2b}
+.userMenu .userMenuHead b{color:#bdbdbd}
+.userMenu .userMenuHead :is(strong,em){color:var(--gold)}
+.userMenu button{color:#ececec;border-color:#262626}
+.userMenu button:hover{background:#221d10}
+
+@media(max-width:650px){
+  /* Logo exactly in the middle, Live and My Bets on its sides */
+  .top{grid-template-columns:minmax(0,1fr) 44px 58px 46px minmax(119px,1fr);column-gap:0;padding:0 6px}
+  .top .brand,.top .brand-monogram{width:36px;height:36px;margin:auto}
+  .top #liveBtn,.top #myTopBtn{width:auto;padding:0;font-size:12.5px;font-weight:600}
+  .top #liveBtn{text-align:right;padding-right:9px}
+  .top .mainnav:has(#homeBtn.active) :is(#liveBtn,#myTopBtn){color:#fff}
+  .top #myTopBtn{text-align:left}
+  .top .mainnav button.active:after{content:none}
+  #sportsMenuButton{width:40px;font-size:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 7h18M2 15h12' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") 6px center/22px 22px no-repeat}
+  .top .actions{display:flex;align-items:center}
+  .top .actions .userAccount{flex-direction:row;height:30px;gap:4px;padding:0 3px 0 7px;border-radius:15px}
+  .top .actions .balance,.top .actions .balance b{font-size:11px;font-weight:600}
+  .top .account .userAvatar{width:24px;height:24px;min-height:24px}
+  .top .account .userAvatar:before{top:5px;width:5px;height:5px}
+  .top .account .userAvatar:after{bottom:4px;width:10px;height:5px}
+  .sportsbar .sport,.live-page .sportsbar .sport{min-width:67px;flex:0 0 67px}
+  .sportsbar .sport span:last-child,.live-page .sportsbar .sport span:last-child{font-size:10px;line-height:11.5px;max-width:64px}
+  .sports-home-section .sports-fixture{flex-basis:220px}
+  .sports-home-section .sports-home-live-head,.sports-home-section .sports-live-row{grid-template-columns:15% minmax(0,36%) 7% repeat(3,14%)}
+}
+@media(max-width:380px){
+  .top{padding:0 5px;grid-template-columns:minmax(0,1fr) 42px 50px 42px minmax(0,1fr)}
+  .top #liveBtn,.top #myTopBtn{font-size:11.5px}
+  .top .actions .userAccount{gap:3px;padding-left:7px}
+  .top .actions .balance,.top .actions .balance b{font-size:10px}
+  .top .account .userAvatar{width:22px;height:22px;min-height:22px}
+}
