@@ -7,14 +7,14 @@ const {spawn}=require('child_process');
 test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'euro97-integrity-'));
  // Live provider fixture: one "Home" price per game, movable during the test.
- const feed={down:false,suspended:null},scores={108:'0-0',109:'0-0',110:'0-0'},odds={108:2,109:2,110:2,105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
+ const feed={down:false,suspended:null},corners={111:'2,1,1,501,1,09:00;',112:'2,1,1,501,1,09:00;'},scores={111:'0-0',112:'0-0',108:'0-0',109:'0-0',110:'0-0'},odds={111:2,112:2,108:2,109:2,110:2,105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
  const games=Object.keys(odds).map(id=>({id,current_minute:'10:00',sport_id:scores[id]?1:undefined,game_api_id:id,league_id:700,league:'Fixture League'}));
  const provider=http.createServer((req,res)=>{
   res.setHeader('Content-Type','application/json');
   const detail=req.url.match(/^\/ajax\/livegame\/(\d+)/);
   if(detail&&feed.down){res.statusCode=500;return res.end('oops');}
   if(detail&&feed.suspended===detail[1])return res.end(JSON.stringify([{id:null,odd:null,market_id:null,home_team:'A',away_team:'B'}]));
-  res.end(JSON.stringify(detail?[{id:detail[1]+'01',market_option_id:detail[1]+'01',odd:odds[detail[1]],market_id:'1',market_option:'Home',market:'Fulltime Result',...(scores[detail[1]]?{home_team:'A'+detail[1],away_team:'B',result:scores[detail[1]],current_minute:'31:00',api_status:1,result_list:scores[detail[1]]==='1-0'?'1,1,1,77,1,31:00;40,1,1,4077,1,Broja;':''}:{})}]:games));
+  res.end(JSON.stringify(detail?[{id:detail[1]+'01',market_option_id:detail[1]+'01',odd:odds[detail[1]],market_id:'1',market_option:'Home',market:detail[1]==='111'?'Lart/Poshtë Korne':'Fulltime Result',...(scores[detail[1]]?{home_team:'A'+detail[1],away_team:'B',result:scores[detail[1]],current_minute:'31:00',api_status:1,result_list:scores[detail[1]]==='1-0'?'1,1,1,77,1,31:00;40,1,1,4077,1,Broja;':corners[detail[1]]??''}:{})}]:games));
  });
  await new Promise(r=>provider.listen(0,'127.0.0.1',r));
  const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
@@ -85,6 +85,17 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
   const after=(await api('/api/me',user)).user;assert.deepEqual([after.balance,after.reservedBalance],[before.balance,before.reservedBalance]);
   await api('/api/operator/tickets-rti?ids='+betId,user,'GET',undefined,403);
   for(const id of [108,109,110])scores[id]='0-0';
+ });
+
+ await t.test('a new corner refuses a waiting corner ticket and leaves the others',async()=>{
+  const played=(await place([111])).betId,other=(await place([112])).betId;
+  for(const id of [111,112])corners[id]=null; // the provider drops its event list for a moment
+  await api(`/api/operator/tickets/${played}/accept`,op,'POST',{},409);assert.equal((await ticket(played)).status,'pending');
+  for(const id of [111,112])corners[id]='2,1,1,501,1,09:00;2,2,2,502,1,31:00;';
+  const refused=await api(`/api/operator/tickets/${played}/accept`,op,'POST',{},409);assert.match(refused.error,/Korner pas vendosjes: A111 – B 1-0 → 1-1/);
+  assert.equal((await ticket(played)).rejection,'corner');assert.ok(!(await api('/api/my-bets',user)).bets.some(x=>x.id===played));
+  const [rti]=(await api('/api/operator/tickets-rti?ids='+played,op)).tickets;assert.deepEqual([rti.matches[0].corner,rti.matches[0].corners.placed,rti.matches[0].corners.decided],[true,'1-0','1-1']);
+  await api(`/api/operator/tickets/${other}/accept`,op,'POST',{});assert.equal((await ticket(other)).status,'accepted');
  });
 
  await t.test('a provider that does not answer never refuses a ticket',async()=>{

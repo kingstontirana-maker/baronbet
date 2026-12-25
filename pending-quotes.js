@@ -1,9 +1,10 @@
 'use strict';
-const {describe,scoreVerdict}=require('./ticket-rti');
+const {describe,scoreVerdict,cornerVerdict,cornersOf,cornerScore,isCornerMarket}=require('./ticket-rti');
 // Watches pending tickets against the provider. The ticket's own odds are never changed here:
 // only the player changes them, by accepting an operator offer. The market price is kept in
 // bet_selections.current_odd (0 = market closed) as information for the operator.
-// A goal since the ticket was placed, or a closed market, is handed to onRefuse the first time
+// A goal since the ticket was placed, a corner when it plays a corner market, or a closed
+// market is handed to onRefuse the first time
 // it is seen. A feed that did not answer is neither: it only blocks acceptance meanwhile.
 module.exports=function({all,get,run,tx,validateSelections,onRefuse=()=>{},clock=Date.now}){
   if(!all('PRAGMA table_info(bet_selections)').some(c=>c.name==='current_odd'))run('ALTER TABLE bet_selections ADD COLUMN current_odd REAL');
@@ -14,7 +15,7 @@ module.exports=function({all,get,run,tx,validateSelections,onRefuse=()=>{},clock
     const result=await validateSelections(legs.map(({placed_info,current_odd,sportId,...s})=>({...s,odd:Number(s.odd)>1?Number(s.odd):1.01})),fresh?{detailMs:0,feedMs:2000}:{detailMs:1000,feedMs:4000});
     checkedAt.set(id,clock());
     if(get('SELECT status FROM bets WHERE id=?',[id])?.status!=='pending')return {invalid:false,closed:false,changes:[],refused:null,current:[],infos:new Map()};
-    const changes=[],writes=[],infos=new Map();let invalid=false,closed=null,goal=null;
+    const changes=[],writes=[],infos=new Map();let invalid=false,closed=null,goal=null,corner=null;
     for(const s of legs){
       const matches=x=>String(x.gameId)===String(s.gameId)&&String(x.coefId||'')===String(s.coefId||'')&&String(x.selection)===String(s.selection);
       const gone=result.invalid.find(matches),changed=result.changed.find(matches),now=describe(result.details?.get(String(s.gameId)));
@@ -23,15 +24,18 @@ module.exports=function({all,get,run,tx,validateSelections,onRefuse=()=>{},clock
       if(gone){invalid=true;if(gone.closed)closed??='Tregu u mbyll: '+name+' · '+[s.market,s.selection].filter(Boolean).join(' ');}
       else if(current!==Number(s.odd))changes.push({betId:id,selectionId:Number(s.id),selection:String(s.selection),odd:Number(s.odd),currentOdd:current});
       if(current!==(s.current_odd==null?null:Number(s.current_odd)))writes.push(['UPDATE bet_selections SET current_odd=? WHERE id=?',[current,s.id]]);
-      const placed=parse(s.placed_info);if(now)infos.set(String(s.gameId),now);
+      const placed=parse(s.placed_info),live=s.acceptanceType!=='prematch';if(now)infos.set(String(s.gameId),now);
       // Tickets placed before the score was recorded are watched from the first check on.
-      if(!placed?.score&&now?.score)writes.push(['UPDATE bet_selections SET placed_info=? WHERE id=?',[JSON.stringify(now),s.id]]);
-      const verdict=scoreVerdict({sportId:result.sports?.get(String(s.gameId))??s.sportId,live:s.acceptanceType!=='prematch',placed:placed?.score?placed:now,now});
+      const noScore=!placed?.score&&!!now?.score,noCorners=live&&isCornerMarket(s.market)&&!cornersOf(placed)&&!!cornersOf(now);
+      const base=noScore?{...now,...(cornersOf(placed)?{events:placed.events}:{})}:noCorners?{...placed,events:now.events}:placed;
+      if(noScore||noCorners)writes.push(['UPDATE bet_selections SET placed_info=? WHERE id=?',[JSON.stringify(base),s.id]]);
+      const verdict=scoreVerdict({sportId:result.sports?.get(String(s.gameId))??s.sportId,live,placed:base,now}),kicked=cornerVerdict({market:s.market,live,placed:base,now});
       if(verdict==='goal')goal??='Gol pas vendosjes: '+name+' '+placed.score+' → '+now.score+(now.minute?' ('+now.minute+')':'');
-      else if(verdict==='unknown')invalid=true;
+      else if(verdict==='unknown'||kicked==='unknown')invalid=true;
+      if(kicked==='corner')corner??='Korner pas vendosjes: '+name+' '+cornerScore(cornersOf(base))+' → '+cornerScore(cornersOf(now))+(now.minute?' ('+now.minute+')':'');
     }
     if(writes.length)tx(()=>{for(const w of writes)run(...w);});
-    const refused=goal?{kind:'goal',reason:goal}:closed?{kind:'market',reason:closed}:null;
+    const refused=goal?{kind:'goal',reason:goal}:corner?{kind:'corner',reason:corner}:closed?{kind:'market',reason:closed}:null;
     if(refused)onRefuse(id,refused,infos);
     return {invalid:invalid||!!refused,closed:!!closed,changes,refused,current:result.current,infos};
   }

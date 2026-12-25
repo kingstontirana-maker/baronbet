@@ -1049,7 +1049,7 @@ async function start(){
   app.get('/api/wallet',auth,(req,res)=>{const rows=all(`SELECT id,type,amount,balance_after AS balanceAfter,bet_id AS betId,note,created_at AS createdAt FROM wallet_transactions WHERE user_id=? ORDER BY datetime(created_at) DESC,id DESC LIMIT 300`,[req.user.id]);res.json({transactions:rows.map(x=>({...x,id:Number(x.id),amount:Number(x.amount),balanceAfter:Number(x.balanceAfter),betId:x.betId?Number(x.betId):null}))})});
   const ticketRti=require('./ticket-rti').createTicketRti({dir:path.join(path.dirname(path.resolve(DB_FILE)),'ticket-snapshots'),run,all,get});
   // A goal or a closed market while a ticket waits refuses it by itself; the stake is released.
-  const pendingQuotes=require('./pending-quotes')({all,get,run,tx,validateSelections,onRefuse:(id,{kind,reason},infos)=>{const t=platformRules.refuseClosed(id,reason,kind);if(!t)return;tx(()=>ticketRti.saveDecided(id,infos));notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:kind==='goal'?'goal':'market-closed'});}});
+  const pendingQuotes=require('./pending-quotes')({all,get,run,tx,validateSelections,onRefuse:(id,{kind,reason},infos)=>{const t=platformRules.refuseClosed(id,reason,kind);if(!t)return;tx(()=>ticketRti.saveDecided(id,infos));notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:kind==='market'?'market-closed':kind});}});
   setInterval(()=>{pendingQuotes.sweep().catch(e=>console.error('Pending market sweep:',e.message));},2000).unref();
   function refreshPendingQuotes(req,res,next){
     const staff=req.user.role!=='user';
@@ -1075,8 +1075,8 @@ async function start(){
     let sql=`SELECT b.*,u.username FROM bets b JOIN users u ON u.id=b.user_id WHERE b.user_id IN (${placeholders})`;
     const args=[...ids];
     if(req.query.userId!==undefined){const selectedId=Number(req.query.userId);if(!Number.isInteger(selectedId)||!ids.includes(selectedId))return jsonError(res,403,'User outside your scope.');sql+=' AND b.user_id=?';args.push(selectedId);}
-    // Refused because of a goal or a closed market: nothing was played, so the player's list skips it.
-    if(req.user.role==='user')sql+=" AND COALESCE(b.rejection,'') NOT IN ('market','goal')";
+    // Refused because of a goal, a corner or a closed market: nothing was played, so the player's list skips it.
+    if(req.user.role==='user')sql+=" AND COALESCE(b.rejection,'') NOT IN ('market','goal','corner')";
     if(req.query.status==='unsettled'){sql+=" AND b.status IN ('pending','accepted')";}else if(allowed.includes(req.query.status)){sql+=' AND b.status=?';args.push(req.query.status)}
     for(const key of ['fromTime','toTime']){
       if(req.query[key]!==undefined&&(typeof req.query[key]!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(req.query[key])||!Number.isFinite(Date.parse(req.query[key]))))return jsonError(res,400,'Invalid date range.');

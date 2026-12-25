@@ -171,6 +171,7 @@
 .rti-times dt,.rti-times small{color:#6a7a8a;font-size:11px}
 .rti-times dd{margin:2px 0;font-variant-numeric:tabular-nums}.rti-times b{font-size:16px}
 .is-goal .rti-times div:last-child{border-color:#d8333f}.is-goal .rti-times div:last-child b{color:#c22935}
+.rti-corners{margin-left:8px;font-weight:700;white-space:nowrap}.is-corner .rti-times div:last-child{border-color:#d8333f}.is-corner .rti-times div:last-child .rti-corners{color:#c22935}
 .od-rti-box .rti-legs,.od-rti-box .rti-events{margin:0;padding:0 14px 10px;list-style:none}
 .rti-legs li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-variant-numeric:tabular-nums}
 .rti-legs li span:last-child{flex:none}

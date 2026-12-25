@@ -245,11 +245,11 @@ function rtiHtml(t,showMarkets){
   const count=(events,kind,team)=>events.filter(e=>e.kind===kind&&e.team===team).length,odd=n=>Number(n)>1?Number(n).toFixed(2):'Mbyllur';
   const match=m=>{
     const now=m.now||m.decided,p=m.placed,cell=(label,home,away)=>`<tr><td>${home}</td><th scope="row">${label}</th><td>${away}</td></tr>`;
-    const at=(label,i)=>`<div><dt>${label}</dt><dd>${i?`<b>${esc(i.score||i.result||'—')}</b> ${esc(i.minute||'')}`:'<b>—</b>'}</dd><small>${i?rtiClock(i.at):'Pa të dhëna'}</small></div>`;
+    const at=(label,i,corners)=>`<div><dt>${label}</dt><dd>${i?`<b>${esc(i.score||i.result||'—')}</b> ${esc(i.minute||'')}${m.corners?` <span class="rti-corners">⚑ ${esc(corners||'—')}</span>`:''}`:'<b>—</b>'}</dd><small>${i?rtiClock(i.at):'Pa të dhëna'}</small></div>`;
     const events=m.events.slice().reverse();
-    return `<section class="rti-match ${m.goal?'is-goal':''}"><header><strong>${esc(m.home)} – ${esc(m.away)}</strong><small>${esc(m.league)}</small></header>
-      <dl class="rti-times">${at('Kur u vendos',p)}${t.open?at('Tani',m.now):at(t.status==='rejected'?'Kur u refuzua':'Në vendim',m.decided)}</dl>
-      ${m.goal?'<p class="rti-alert">Rezultati ndryshoi pasi u vendos bileta.</p>':t.open&&!m.now?'<p class="rti-alert">Furnizuesi nuk jep të dhëna për këtë ndeshje tani.</p>':''}
+    return `<section class="rti-match ${m.goal?'is-goal':m.corner?'is-corner':''}"><header><strong>${esc(m.home)} – ${esc(m.away)}</strong><small>${esc(m.league)}</small></header>
+      <dl class="rti-times">${at('Kur u vendos',p,m.corners?.placed)}${t.open?at('Tani',m.now,m.corners?.now):at(t.status==='rejected'?'Kur u refuzua':'Në vendim',m.decided,m.corners?.decided)}</dl>
+      ${m.goal?'<p class="rti-alert">Rezultati ndryshoi pasi u vendos bileta.</p>':m.corner?'<p class="rti-alert">U godit korner pasi u vendos bileta.</p>':t.open&&!m.now?'<p class="rti-alert">Furnizuesi nuk jep të dhëna për këtë ndeshje tani.</p>':''}
       <ul class="rti-legs">${m.legs.map(s=>`<li><span>${esc(s.market)}: <b>${esc(s.selection)}</b></span><span>${odd(s.odd)}${s.currentOdd==null?'':` → <b>${odd(s.currentOdd)}</b>`}</span></li>`).join('')}</ul>
       ${m.live&&now?`<table class="rti-stats"><tbody>${cell('Korner',count(m.events,'corner','home'),count(m.events,'corner','away'))}${cell('Kartonë të verdhë',count(m.events,'yellow','home'),count(m.events,'yellow','away'))}${cell('Kartonë të kuq',count(m.events,'red','home'),count(m.events,'red','away'))}</tbody></table>`:''}
       ${events.length?`<ol class="rti-events">${events.map(e=>`<li class="${e.kind}"><time>${esc(e.minute)}</time><i aria-hidden="true">${(RTI_EVENTS[e.kind]||RTI_EVENTS.other)[0]}</i><span>${(RTI_EVENTS[e.kind]||RTI_EVENTS.other)[1]}${e.player?' · '+esc(e.player):''}</span><small>${e.team==='home'?esc(m.home):e.team==='away'?esc(m.away):''}</small></li>`).join('')}</ol>`:''}
@@ -376,7 +376,7 @@ async function operatorAcceptPage(ctx){
   const rtiOpen=(p,id)=>p.filters.includes('rti')&&(p.rti==='open')!==rtiToggled.has(p.id+':'+id);
   function drawRti(p,id,el){
     const box=el.querySelector('.od-rti-box');if(!box)return;const open=rtiOpen(p,id),btn=el.querySelector('.od-rti');
-    box.hidden=!open;btn.setAttribute('aria-pressed',open);btn.classList.toggle('is-goal',!!rtiData.get(id)?.matches.some(m=>m.goal));
+    box.hidden=!open;btn.setAttribute('aria-pressed',open);btn.classList.toggle('is-goal',!!rtiData.get(id)?.matches.some(m=>m.goal||m.corner));
     if(open)rtiFill(box,rtiHtml(rtiData.get(id),rtiMarkets.has(id)));
   }
   function drawAllRti(){for(const p of panels)for(const [id,card] of cards.get(p.id)||[])drawRti(p,id,card.el);}
@@ -394,7 +394,7 @@ async function operatorAcceptPage(ctx){
     const outside=tickets.filter(b=>!panels.some(p=>deskMatches(b,p))).length;$('deskOutside').hidden=!outside;$('deskOutside').textContent=outside+' të fshehura nga filtrat';
   }
   function drawRecent(){
-    const rows=recent.filter(b=>!recentType||deskMode(b)===recentType),html=rows.map(b=>{const [status,label]=deskStatus(b),mode=deskMode(b);return `<a class="od-row" href="#/ticket/${Number(b.id)}" title="${esc((b.ticket_code||'T-'+b.id)+' · '+DESK_MODES[mode]+' · '+date(b.created_at)+(b.rejection==='goal'?' · Gol pas vendosjes':b.rejection==='market'?' · Tregu u mbyll':''))}"><span><i class="od-dot ${mode}" aria-label="${DESK_MODES[mode]}"></i><b>${esc(b.username||'Lojtar')}</b><strong>${money(b.stake)}</strong></span><span><small>${esc(b.ticket_code||'T-'+b.id)} · ${deskTime(b.created_at)}</small><em class="od-status ${status}">${esc(label)}</em></span></a>`;}).join('')||'<p class="od-empty">Nuk ka bileta.</p>';
+    const rows=recent.filter(b=>!recentType||deskMode(b)===recentType),html=rows.map(b=>{const [status,label]=deskStatus(b),mode=deskMode(b);return `<a class="od-row" href="#/ticket/${Number(b.id)}" title="${esc((b.ticket_code||'T-'+b.id)+' · '+DESK_MODES[mode]+' · '+date(b.created_at)+(b.rejection==='goal'?' · Gol pas vendosjes':b.rejection==='corner'?' · Korner pas vendosjes':b.rejection==='market'?' · Tregu u mbyll':''))}"><span><i class="od-dot ${mode}" aria-label="${DESK_MODES[mode]}"></i><b>${esc(b.username||'Lojtar')}</b><strong>${money(b.stake)}</strong></span><span><small>${esc(b.ticket_code||'T-'+b.id)} · ${deskTime(b.created_at)}</small><em class="od-status ${status}">${esc(label)}</em></span></a>`;}).join('')||'<p class="od-empty">Nuk ka bileta.</p>';
     const box=$('operatorRecentRows');if(box._html!==html){box.innerHTML=html;box._html=html;}
   }
   async function loadRecent(){const seq=++recentSeq,d=await ctx.get('/api/operator/tickets?recent=1'+(recentStatus?'&status='+recentStatus:''));if(ctx.valid()&&seq===recentSeq){recent=d.tickets;drawRecent();}}
