@@ -1,53 +1,61 @@
 'use strict';
-// Re-quotes pending tickets against the provider. The ticket's own odds are never changed
-// here: only the player changes them, by accepting an operator offer. The market price is
-// kept in bet_selections.current_odd (0 = market closed) as information for the operator.
-// A market seen closed in two checks at least confirmMs apart is handed to onClosed; a feed
-// that did not answer never counts as closed.
-module.exports=function({all,get,run,tx,validateSelections,onClosed=()=>{},confirmMs=3000,clock=Date.now}){
+const {describe,scoreVerdict}=require('./ticket-rti');
+// Watches pending tickets against the provider. The ticket's own odds are never changed here:
+// only the player changes them, by accepting an operator offer. The market price is kept in
+// bet_selections.current_odd (0 = market closed) as information for the operator.
+// A goal since the ticket was placed, or a closed market, is handed to onRefuse the first time
+// it is seen. A feed that did not answer is neither: it only blocks acceptance meanwhile.
+module.exports=function({all,get,run,tx,validateSelections,onRefuse=()=>{},clock=Date.now}){
   if(!all('PRAGMA table_info(bet_selections)').some(c=>c.name==='current_odd'))run('ALTER TABLE bet_selections ADD COLUMN current_odd REAL');
-  const active=new Map(),closedSince=new Map(),checkedAt=new Map();
-  async function quote(id){
-    if(active.has(id))return active.get(id);
-    const work=(async()=>{
-      const selections=all('SELECT id,game_id AS gameId,coef_id AS coefId,market_id AS marketId,selection,odd,special_value AS specialValue,acceptance_type AS acceptanceType FROM bet_selections WHERE bet_id=? ORDER BY id',[id]);
-      const check=await validateSelections(selections.map(s=>({...s,odd:Number(s.odd)>1?Number(s.odd):1.01})));
-      const changes=[];let invalid=false,closedPick=null;checkedAt.set(id,clock());
-      tx(()=>{
-        if(get('SELECT status FROM bets WHERE id=?',[id])?.status!=='pending')return;
-        for(const s of selections){
-          const matches=x=>String(x.gameId)===String(s.gameId)&&String(x.coefId||'')===String(s.coefId||'')&&String(x.selection)===String(s.selection);
-          const gone=check.invalid.find(matches),closed=!!gone,changed=check.changed.find(matches);
-          if(gone?.closed)closedPick??=String(s.selection);
-          const current=closed?(gone.closed?0:null):Number(changed?.newOdd??s.odd);
-          if(closed)invalid=true;
-          else if(current!==Number(s.odd))changes.push({betId:id,selectionId:Number(s.id),selection:String(s.selection),odd:Number(s.odd),currentOdd:current});
-          run('UPDATE bet_selections SET current_odd=? WHERE id=?',[current,s.id]);
-        }
-      });
-      if(closedPick===null)closedSince.delete(id);
-      else if(!closedSince.has(id))closedSince.set(id,clock());
-      else if(clock()-closedSince.get(id)>=confirmMs){closedSince.delete(id);onClosed(id,closedPick);}
-      return {invalid,changes,closed:closedPick!==null};
-    })();
-    active.set(id,work);
-    try{return await work;}finally{active.delete(id);}
+  const active=new Map(),checkedAt=new Map();
+  const parse=v=>{try{return v?JSON.parse(v):null;}catch(_){return null;}};
+  async function check(id,fresh){
+    const legs=all('SELECT id,game_id AS gameId,coef_id AS coefId,market_id AS marketId,market,selection,odd,special_value AS specialValue,acceptance_type AS acceptanceType,sport_id AS sportId,home_team AS home,away_team AS away,placed_info,current_odd FROM bet_selections WHERE bet_id=? ORDER BY id',[id]);
+    const result=await validateSelections(legs.map(({placed_info,current_odd,sportId,...s})=>({...s,odd:Number(s.odd)>1?Number(s.odd):1.01})),fresh?{detailMs:0,feedMs:2000}:{detailMs:1000,feedMs:4000});
+    checkedAt.set(id,clock());
+    if(get('SELECT status FROM bets WHERE id=?',[id])?.status!=='pending')return {invalid:false,closed:false,changes:[],refused:null,current:[],infos:new Map()};
+    const changes=[],writes=[],infos=new Map();let invalid=false,closed=null,goal=null;
+    for(const s of legs){
+      const matches=x=>String(x.gameId)===String(s.gameId)&&String(x.coefId||'')===String(s.coefId||'')&&String(x.selection)===String(s.selection);
+      const gone=result.invalid.find(matches),changed=result.changed.find(matches),now=describe(result.details?.get(String(s.gameId)));
+      const name=[now?.home||s.home,now?.away||s.away].filter(Boolean).join(' – ')||'Ndeshja '+s.gameId;
+      const current=gone?(gone.closed?0:null):Number(changed?.newOdd??s.odd);
+      if(gone){invalid=true;if(gone.closed)closed??='Tregu u mbyll: '+name+' · '+[s.market,s.selection].filter(Boolean).join(' ');}
+      else if(current!==Number(s.odd))changes.push({betId:id,selectionId:Number(s.id),selection:String(s.selection),odd:Number(s.odd),currentOdd:current});
+      if(current!==(s.current_odd==null?null:Number(s.current_odd)))writes.push(['UPDATE bet_selections SET current_odd=? WHERE id=?',[current,s.id]]);
+      const placed=parse(s.placed_info);if(now)infos.set(String(s.gameId),now);
+      // Tickets placed before the score was recorded are watched from the first check on.
+      if(!placed?.score&&now?.score)writes.push(['UPDATE bet_selections SET placed_info=? WHERE id=?',[JSON.stringify(now),s.id]]);
+      const verdict=scoreVerdict({sportId:result.sports?.get(String(s.gameId))??s.sportId,live:s.acceptanceType!=='prematch',placed:placed?.score?placed:now,now});
+      if(verdict==='goal')goal??='Gol pas vendosjes: '+name+' '+placed.score+' → '+now.score+(now.minute?' ('+now.minute+')':'');
+      else if(verdict==='unknown')invalid=true;
+    }
+    if(writes.length)tx(()=>{for(const w of writes)run(...w);});
+    const refused=goal?{kind:'goal',reason:goal}:closed?{kind:'market',reason:closed}:null;
+    if(refused)onRefuse(id,refused,infos);
+    return {invalid:invalid||!!refused,closed:!!closed,changes,refused,current:result.current,infos};
   }
-  async function refresh({userId=null,id=null}={}){
+  // Background checks of the same ticket share one run; a fresh one never reuses older data.
+  function quote(id,fresh=false){
+    if(fresh)return check(id,true);
+    if(!active.has(id)){const work=check(id,false).finally(()=>active.delete(id));active.set(id,work);}
+    return active.get(id);
+  }
+  async function refresh({userId=null,id=null,fresh=false}={}){
     let sql="SELECT id FROM bets WHERE status='pending'";const args=[];
     if(userId!=null){sql+=' AND user_id=?';args.push(userId);}
     if(id!=null){sql+=' AND id=?';args.push(id);}
-    const results=await Promise.all(all(sql,args).map(b=>quote(Number(b.id))));
-    return {invalid:results.some(r=>r.invalid),closed:results.some(r=>r.closed),changes:results.flatMap(r=>r.changes)};
+    const results=await Promise.all(all(sql,args).map(b=>quote(Number(b.id),fresh)));
+    return {invalid:results.some(r=>r.invalid),closed:results.some(r=>r.closed),refused:results.find(r=>r.refused)?.refused||null,changes:results.flatMap(r=>r.changes),current:results.flatMap(r=>r.current),infos:results.length===1?results[0].infos:new Map()};
   }
   // Runs without anyone watching: re-checks the tickets no page has refreshed lately.
   let sweeping=false;
-  async function sweep(idleMs=4000){
+  async function sweep(idleMs=1500){
     if(sweeping)return;sweeping=true;
     try{
       const ids=all("SELECT id FROM bets WHERE status='pending'").map(b=>Number(b.id)),pending=new Set(ids);
-      for(const map of [checkedAt,closedSince])for(const id of map.keys())if(!pending.has(id))map.delete(id);
-      await Promise.allSettled(ids.filter(id=>clock()-(checkedAt.get(id)??-Infinity)>=idleMs).map(quote));
+      for(const id of checkedAt.keys())if(!pending.has(id))checkedAt.delete(id);
+      await Promise.allSettled(ids.filter(id=>clock()-(checkedAt.get(id)??-Infinity)>=idleMs).map(id=>quote(id)));
     }finally{sweeping=false;}
   }
   return {refresh,sweep};

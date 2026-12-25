@@ -150,6 +150,54 @@
 .od-offer{background:#edf1f5;color:#2f4356}.od-offer:hover:not(:disabled){background:#e1e8ee}
 .od-refuse{background:#fdecee;color:#b9242f}.od-refuse:hover:not(:disabled){background:#fadadd}
 
+/* RTI: provider data for the matches of a ticket, opened from the corner of the card. */
+.od-rti{flex:none;height:24px;padding:0 9px;border:1px solid #cdd8e2;border-radius:6px;background:#fff;color:#2c659e;font:700 11px/22px inherit;font-size:11px;font-weight:700;cursor:pointer;position:relative}
+.od-rti:after{content:'';position:absolute;inset:-9px -6px}
+.od-rti:hover{background:#eef4fa}
+.od-rti[aria-pressed=true]{border-color:#2c659e;background:#2c659e;color:#fff}
+.od-rti.is-goal{border-color:#d8333f;background:#d8333f;color:#fff}
+.od-ticket>header time{margin-left:auto}
+.od-rti-box{border-bottom:1px solid #edf1f4;background:#f8fafc;font-size:12.5px;color:#1d2b3a;container-type:inline-size}
+.od-rti-box[hidden]{display:none}
+#ticketRti{margin-left:10px;height:30px;padding:0 13px}
+#ticketRtiBox{margin:14px 0;border:1px solid #dfe6ec;border-radius:10px;overflow:hidden}
+.rti-wait{margin:0;padding:14px!important;color:#6a7a8a}
+.rti-alert{margin:0;padding:8px 14px!important;background:#fde7e9;color:#a81f2a;font-weight:600}
+.rti-match{border-bottom:1px solid #e3e9ee}
+.rti-match>header{display:grid;gap:2px;padding:11px 14px 0;overflow-wrap:anywhere}
+.rti-match>header small{color:#6a7a8a}
+.od-rti-box .rti-times{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:10px 14px}
+.rti-times div{padding:8px 11px;border:1px solid #e3e9ee;border-radius:8px;background:#fff}
+.rti-times dt,.rti-times small{color:#6a7a8a;font-size:11px}
+.rti-times dd{margin:2px 0;font-variant-numeric:tabular-nums}.rti-times b{font-size:16px}
+.is-goal .rti-times div:last-child{border-color:#d8333f}.is-goal .rti-times div:last-child b{color:#c22935}
+.od-rti-box .rti-legs,.od-rti-box .rti-events{margin:0;padding:0 14px 10px;list-style:none}
+.rti-legs li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-variant-numeric:tabular-nums}
+.rti-legs li span:last-child{flex:none}
+.rti-stats{width:100%;border-collapse:collapse;border-top:1px solid #e3e9ee}
+.rti-stats td,.rti-stats th{padding:5px 14px;font-weight:500;text-align:center}
+.rti-stats th{width:50%;color:#6a7a8a}.rti-stats td{font-weight:700;font-variant-numeric:tabular-nums}
+.od-rti-box .rti-events{position:relative;max-height:190px;overflow:auto;padding-top:8px;border-top:1px solid #e3e9ee}
+.rti-events li{display:grid;grid-template-columns:44px 16px minmax(0,1fr) minmax(0,auto);align-items:center;gap:6px;padding:4px 0}
+.rti-events time{color:#6a7a8a;font-size:11.5px;font-variant-numeric:tabular-nums}
+.rti-events i{font-style:normal;text-align:center}
+.rti-events small{color:#6a7a8a;text-align:right;overflow-wrap:anywhere}
+.rti-events .goal span{font-weight:700}
+.rti-events .yellow i,.rti-events .red i{justify-self:center;width:8px;height:11px;border-radius:2px;background:#e8b500}.rti-events .red i{background:#d8333f}
+.od-rti-box .rti-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;margin:0;padding:10px 14px;border-top:1px solid #e3e9ee}
+.rti-fields dt{color:#6a7a8a;font-size:11px}.rti-fields dd{margin:1px 0 0;overflow-wrap:anywhere}
+.rti-markets{max-height:300px;overflow:auto;border-top:1px solid #e3e9ee;background:#fff}
+.rti-markets table{width:100%;border-collapse:collapse}
+.rti-markets th{position:sticky;top:0;background:#eef2f6;color:#48596a;font-size:11px;text-align:left}
+.rti-markets th,.rti-markets td{padding:6px 10px;border-bottom:1px solid #f0f3f6}
+.rti-stats td,.rti-stats th,.rti-markets td{border-top:0;background:none;color:#1d2b3a;font-size:12.5px;letter-spacing:0}
+.rti-stats th{color:#6a7a8a}
+.rti-markets td:first-child{overflow-wrap:anywhere;white-space:normal}
+.rti-markets :is(th,td):not(:first-child){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rti-markets .is-mine td{background:#eaf6f1}.rti-markets .is-moved{color:#c22935;font-weight:700}
+.rti-more{width:100%;height:38px;border:0;background:#fff;color:#2c659e;font-weight:600;cursor:pointer}
+.rti-more:hover{background:#eef4fa}
+
 .od-recent-filters{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;background:#fafbfc;border-bottom:1px solid #edf1f4}
 .od-recent-filters select{padding:0 2px 0 7px;font-size:12px}
 .od-recent .od-head{padding:0 6px 0 12px}

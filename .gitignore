@@ -12,3 +12,5 @@ artifacts/
 .env.*
 !.env.example
 *.log
+
+ticket-snapshots/

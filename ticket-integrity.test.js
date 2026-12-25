@@ -7,14 +7,14 @@ const {spawn}=require('child_process');
 test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'euro97-integrity-'));
  // Live provider fixture: one "Home" price per game, movable during the test.
- const feed={down:false,suspended:null},odds={105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
- const games=Object.keys(odds).map(id=>({id,current_minute:'10:00',game_api_id:id,league_id:700,league:'Fixture League'}));
+ const feed={down:false,suspended:null},scores={108:'0-0',109:'0-0',110:'0-0'},odds={108:2,109:2,110:2,105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
+ const games=Object.keys(odds).map(id=>({id,current_minute:'10:00',sport_id:scores[id]?1:undefined,game_api_id:id,league_id:700,league:'Fixture League'}));
  const provider=http.createServer((req,res)=>{
   res.setHeader('Content-Type','application/json');
   const detail=req.url.match(/^\/ajax\/livegame\/(\d+)/);
   if(detail&&feed.down){res.statusCode=500;return res.end('oops');}
   if(detail&&feed.suspended===detail[1])return res.end(JSON.stringify([{id:null,odd:null,market_id:null,home_team:'A',away_team:'B'}]));
-  res.end(JSON.stringify(detail?[{id:detail[1]+'01',market_option_id:detail[1]+'01',odd:odds[detail[1]],market_id:'1',market_option:'Home',market:'Fulltime Result'}]:games));
+  res.end(JSON.stringify(detail?[{id:detail[1]+'01',market_option_id:detail[1]+'01',odd:odds[detail[1]],market_id:'1',market_option:'Home',market:'Fulltime Result',...(scores[detail[1]]?{home_team:'A'+detail[1],away_team:'B',result:scores[detail[1]],current_minute:'31:00',api_status:1,result_list:scores[detail[1]]==='1-0'?'1,1,1,77,1,31:00;40,1,1,4077,1,Broja;':''}:{})}]:games));
  });
  await new Promise(r=>provider.listen(0,'127.0.0.1',r));
  const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
@@ -42,7 +42,7 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
 
  await t.test('a moved market never rewrites the ticket; it is accepted at the odds it was placed with',async()=>{
   const {betId}=await place([100]);
-  odds[100]=2.5;
+  odds[100]=2.5;await new Promise(r=>setTimeout(r,1100)); // background answers are shared for a second
   let b=await ticket(betId);assert.equal(b.status,'pending');assert.equal(b.total_odds,2);assert.equal(b.potential_win,20);
   const listed=(await api('/api/operator/tickets?status=pending',op)).tickets.find(x=>x.id===betId);
   assert.equal(listed.selections[0].currentOdd,2.5,'operator sees the market price');
@@ -63,6 +63,28 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
   }
   feed.suspended=null;const after=(await api('/api/me',user)).user;
   assert.deepEqual([after.balance,after.reserved_balance],[before.balance,before.reserved_balance],'the stake is free again');
+ });
+
+ await t.test('a goal refuses the waiting ticket although market and price stay the same',async()=>{
+  const before=(await api('/api/me',user)).user,{betId}=await place([108]);await new Promise(r=>setTimeout(r,300));
+  const files=fs.readdirSync(path.join(dir,'ticket-snapshots')).filter(f=>f.startsWith(betId+'-'));assert.deepEqual(files,[betId+'-108.json.gz']);
+  let [rti]=(await api('/api/operator/tickets-rti?ids='+betId+'&markets='+betId,op)).tickets;
+  assert.deepEqual([rti.matches[0].placed.score,rti.matches[0].now.score,rti.matches[0].goal],['0-0','0-0',false]);
+  assert.deepEqual(rti.matches[0].markets.map(m=>[m.option,m.placedOdd,m.odd,m.mine]),[['Home',2,2,true]]);
+  scores[108]='1-0';
+  const refused=await api('/api/operator/tickets/'+betId+'/accept',op,'POST',{},409);assert.match(refused.error,/Gol pas vendosjes: A108 – B 0-0 → 1-0/);
+  const b=await ticket(betId);assert.deepEqual([b.status,b.rejection],['rejected','goal']);
+  assert.ok(!(await api('/api/my-bets',user)).bets.some(x=>x.id===betId));
+  [rti]=(await api('/api/operator/tickets-rti?ids='+betId,op)).tickets;
+  assert.deepEqual([rti.open,rti.matches[0].placed.score,rti.matches[0].decided.score,rti.matches[0].events[0].player],[false,'0-0','1-0','Broja']);assert.match(rti.reason,/Gol pas/);
+  const swept=(await place([109])).betId;scores[109]='0-1';const started=Date.now();
+  assert.equal((await settled(swept)).rejection,'goal');assert.ok(Date.now()-started<6000,'without anyone pressing anything');
+  const offered=(await place([110])).betId,sel=(await ticket(offered)).selections[0];
+  await api(`/api/operator/tickets/${offered}/offer`,op,'POST',{offers:[{id:sel.id,odd:1.8}]});scores[110]='1-0';
+  await api(`/api/my-bets/${offered}/offer-response`,user,'POST',{accept:true},409);assert.equal((await ticket(offered)).rejection,'goal');
+  const after=(await api('/api/me',user)).user;assert.deepEqual([after.balance,after.reservedBalance],[before.balance,before.reservedBalance]);
+  await api('/api/operator/tickets-rti?ids='+betId,user,'GET',undefined,403);
+  for(const id of [108,109,110])scores[id]='0-0';
  });
 
  await t.test('a provider that does not answer never refuses a ticket',async()=>{
@@ -121,6 +143,9 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
   assert.equal((await ticket(ok.betId)).status,'pending');
   assert.equal((await waitFor(ok.betId,'accepted')).status,'accepted');
   assert.equal(Math.round((before-await balance())*100)/100,10);
+
+  const scored=await place([108]);scores[108]='1-0'; // the price has not moved yet
+  assert.equal((await waitFor(scored.betId,'rejected')).rejection,'goal');
 
   const moved=await place([104]);
   odds[104]=3.4; // e.g. a goal the feed had not yet suspended

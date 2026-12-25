@@ -30,8 +30,9 @@ test('only filters that are in the panel are applied',()=>{
 
 test('panels saved by the previous version keep working; damaged ones are repaired',()=>{
  const [old,odd]=desk.deskPanels([{id:'a',name:'VIP',mode:'both',filters:['type','search','type','nope'],search:'arben'},{id:'b',mode:'constructor'},null,'x']);
- assert.deepEqual(plain([old.name,old.mode,old.filters,old.owner]),['VIP','both',['type','owner'],'arben']);
- assert.deepEqual(plain([odd.name,odd.mode,odd.filters]),['Panel','both',[]]);
+ assert.deepEqual(plain([old.name,old.mode,old.filters,old.owner]),['VIP','both',['type','owner','rti'],'arben']);
+ assert.deepEqual(plain([odd.name,odd.mode,odd.filters]),['Panel','both',['rti']],'RTI reaches panels saved before it existed');
+ assert.deepEqual(plain(desk.deskPanels([{id:'a',filters:['type'],rtiKnown:true}])[0].filters),['type'],'a removed RTI stays removed');
  assert.equal(desk.deskPanels([]).length,2);
 });
 
@@ -61,4 +62,15 @@ test('the card shows the last three of the hierarchy with their counts',()=>{
  const shown=html=>[...html.matchAll(/<span>(\w+)<\/span><b class="(\w*)">(\d+)<\/b>/g)].map(m=>m[1]+' '+m[3]);
  assert.deepEqual(shown(card(ticket(['live'],{chain}),new Map())),['managerX 3','agentX 2','userX 1']);
  assert.deepEqual(shown(card(ticket(['live'],{chain:chain.slice(-2)}),new Map())),['agentX 2','userX 1']);
+});
+
+test('RTI is a button in the corner of the card, only in panels that have it',()=>{
+ const esc=v=>String(v??'').replace(/</g,'&lt;'),ctx={esc,labels:{},can:()=>false,date:String,money:String};
+ const {operatorTicketCard:card,rtiHtml}=vm.runInNewContext(slice('function operatorTicketKind(','function selectionStatusButtons(')+slice('function oddsNow(','// ---- Operator ticket desk')+';({operatorTicketCard,rtiHtml})',ctx);
+ assert.match(card(ticket(['live']),new Map(),Infinity,true),/<button type="button" class="od-rti" data-desk="rti" data-id="7"/);
+ assert.doesNotMatch(card(ticket(['live']),new Map()),/od-rti/);
+ const info=(score,minute)=>({at:'2026-12-25T15:00:00Z',score,minute,markets:80});
+ const html=rtiHtml({id:7,status:'pending',open:true,reason:'',matches:[{gameId:'1',live:true,home:'<b>A',away:'B',league:'L',goal:true,placed:info('0-0','30:00'),now:info('1-0','31:10'),events:[{kind:'goal',team:'home',minute:'31:00',player:'Broja'}],fields:{api_status:'1',nje_fushe_e_re:'x'},legs:[{id:1,market:'Rezultat',selection:'1',odd:2,currentOdd:1.4}],markets:[{market:'Rezultat',option:'1',special:'',odd:1.4,placedOdd:2,mine:true}]}]},true);
+ for(const part of ['0-0','1-0','31:10','Gol · Broja','Rezultati ndryshoi','nje_fushe_e_re','2.00','1.40','is-moved'])assert.ok(html.includes(part),part);
+ assert.ok(!html.includes('<b>A'),'provider text is escaped');
 });

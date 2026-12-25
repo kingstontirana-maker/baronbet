@@ -79,7 +79,8 @@ function checkTicket(rules,selections,totalOdds){
 function createPlatformRules({run,get,all,tx,now}){
  run('CREATE TABLE IF NOT EXISTS platform_rules(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,updated_at TEXT,updated_by INTEGER)');
  run('INSERT OR IGNORE INTO platform_rules(id,config) VALUES(1,?)',[JSON.stringify(defaults())]);
- // Why the platform itself refused a ticket: 'market' (closed while waiting) or 'timeout'.
+ // Why the platform itself refused a ticket: 'goal' (scored while waiting), 'market' (closed
+ // while waiting) or 'timeout'.
  if(!all('PRAGMA table_info(bets)').some(c=>c.name==='rejection')){run('ALTER TABLE bets ADD COLUMN rejection TEXT');try{run("UPDATE bets SET rejection='market' WHERE status='rejected' AND id IN (SELECT target_id FROM audit_log WHERE target_type='bet' AND action='ticket_market_closed_rejected')");}catch(_){}}
  function read(){const row=get('SELECT * FROM platform_rules WHERE id=1');return {rules:validate(JSON.parse(row.config)),version:Number(row.version),updatedAt:row.updated_at};}
  const check=(selections,totalOdds)=>checkTicket(read().rules,selections,totalOdds);
@@ -94,7 +95,7 @@ function createPlatformRules({run,get,all,tx,now}){
    run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[null,action,'bet',bet.id,JSON.stringify(details)]);
    return {betId:Number(bet.id),userId:Number(bet.user_id),...(details.reason?{reason:details.reason}:{})};});
  }
- const refuseClosed=(id,reason)=>refuse(id,'market','ticket_market_closed_rejected',{reason});
+ const refuseClosed=(id,reason,kind='market')=>refuse(id,kind,kind==='goal'?'ticket_goal_rejected':'ticket_market_closed_rejected',{reason});
  // Pending tickets older than the configured time are refused and the stake is released.
  function expirePending(onRejected=()=>{},shouldReject=()=>null){
   const minutes=read().rules.pendingTimeoutMinutes;
