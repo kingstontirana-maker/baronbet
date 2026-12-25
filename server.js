@@ -19,6 +19,15 @@ const LIVE_SOCKET_URL = process.env.LIVE_SOCKET_URL || 'https://xbet.socketi355.
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'sportsbook.db');
 const SESSION_DAYS = 30;
 const STAFF_SESSION_MS = 30 * 60 * 1000;
+// Operators watch the ticket desk all day: their session renews itself with use, so it never ends
+// on its own. Logout, suspension and a password reset still end it at once.
+const OPERATOR_SESSION_MS = SESSION_DAYS * 86400000;
+const sessionLength = role => role==='user'?SESSION_DAYS*86400000:role==='operator'?OPERATOR_SESSION_MS:STAFF_SESSION_MS;
+function renewOperatorSession(s){
+  if(s.role!=='operator'||Date.parse(s.expires_at)>Date.now()+OPERATOR_SESSION_MS-3600000)return;
+  try{run('UPDATE sessions SET expires_at=? WHERE token=?',[new Date(Date.now()+OPERATOR_SESSION_MS).toISOString(),s.token]);}
+  catch(e){console.error('[session] operator renewal failed:',e.message);}
+}
 const LIVE_ACCEPT_DELAY_MS = Number(process.env.LIVE_ACCEPT_DELAY_SECONDS ?? 3) * 1000;
 let db, access, databaseStorage, platformAlerts;
 const prematchLeagueByGame=new Map();
@@ -101,7 +110,7 @@ function isBusinessChild(parentRole,childRole){ return roleCanCreate(parentRole,
 function auth(req,res,next){
   const h=req.headers.authorization||''; const token=h.startsWith('Bearer ')?h.slice(7):''; if(!token)return jsonError(res,401,'Authentication required.');
   const s=get(`SELECT s.token,s.user_id,s.expires_at,u.username,u.role,u.balance,u.reserved_balance,u.status,u.parent_id,u.business_parent_id,u.control_parent_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at>?`,[token,now()]);
-  if(!s)return jsonError(res,401,'Session expired.'); if(s.status!=='active'||!access.active(s.user_id))return jsonError(res,403,'Account or ancestor is not active.'); req.user={id:Number(s.user_id),username:s.username,role:s.role,balance:Number(s.balance),reservedBalance:Number(s.reserved_balance||0),parentId:s.parent_id==null?null:Number(s.parent_id),businessParentId:s.business_parent_id==null?null:Number(s.business_parent_id),controlParentId:s.control_parent_id==null?null:Number(s.control_parent_id),token}; next();
+  if(!s)return jsonError(res,401,'Session expired.'); if(s.status!=='active'||!access.active(s.user_id))return jsonError(res,403,'Account or ancestor is not active.'); renewOperatorSession(s); req.user={id:Number(s.user_id),username:s.username,role:s.role,balance:Number(s.balance),reservedBalance:Number(s.reserved_balance||0),parentId:s.parent_id==null?null:Number(s.parent_id),businessParentId:s.business_parent_id==null?null:Number(s.business_parent_id),controlParentId:s.control_parent_id==null?null:Number(s.control_parent_id),token}; next();
 }
 function roleAuth(...roles){ return (req,res,next)=>auth(req,res,()=>roles.includes(req.user.role)?next():jsonError(res,403,'Insufficient permissions.')); }
 const centerAuth=roleAuth('center');
@@ -886,8 +895,8 @@ async function start(){
   for(const [role,keys] of Object.entries(defaultRolePermissions))for(const key of keys)run('INSERT OR IGNORE INTO role_permissions(role_key,permission_key) VALUES(?,?)',[role,key]);
   run('CREATE INDEX IF NOT EXISTS idx_bet_selections_bet ON bet_selections(bet_id)');run('CREATE INDEX IF NOT EXISTS idx_bet_selections_game ON bet_selections(game_id)');
   run(`CREATE INDEX IF NOT EXISTS idx_users_parent ON users(parent_id)`);run(`CREATE INDEX IF NOT EXISTS idx_users_business_parent ON users(business_parent_id)`);run(`CREATE INDEX IF NOT EXISTS idx_users_control_parent ON users(control_parent_id)`);run(`CREATE INDEX IF NOT EXISTS idx_bets_status ON bets(status,created_at DESC)`);run(`CREATE INDEX IF NOT EXISTS idx_bets_user ON bets(user_id,created_at DESC)`);run(`DELETE FROM sessions WHERE expires_at<=?`,[now()]);
-  // A server restart requires staff to authenticate again, including legacy sessions.
-  run("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role <> 'user')");
+  // A server restart requires staff to authenticate again, including legacy sessions. Operators stay signed in.
+  run("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role NOT IN ('user','operator'))");
   if(process.env.REVOKE_ALL_SESSIONS_ON_START==='true')run('DELETE FROM sessions');
   // Never reparent, reactivate or create demo accounts during normal startup.
   if(!get("SELECT id FROM users WHERE role='center'")) {
@@ -1039,7 +1048,7 @@ async function start(){
     try{const token=makeToken();tx(()=>{
       if(!u.password_hash.startsWith('scrypt$'))run('UPDATE users SET password_hash=? WHERE id=?',[hashPassword(password),u.id]);
       run('UPDATE users SET last_login=? WHERE id=?',[now(),u.id]);
-      run('INSERT INTO sessions(token,user_id,role,expires_at) VALUES(?,?,?,?)',[token,u.id,u.role,new Date(Date.now()+(u.role==='user'?SESSION_DAYS*86400000:STAFF_SESSION_MS)).toISOString()]);
+      run('INSERT INTO sessions(token,user_id,role,expires_at) VALUES(?,?,?,?)',[token,u.id,u.role,new Date(Date.now()+sessionLength(u.role)).toISOString()]);
     });res.json({token,user:publicUser(get('SELECT * FROM users WHERE id=?',[u.id]))});}catch(e){jsonError(res,503,'Login could not be saved. Retry.');}
   }));
   app.post('/api/auth/logout',auth,(req,res)=>{try{tx(()=>run('DELETE FROM sessions WHERE token=?',[req.user.token]));res.json({ok:true});}catch(e){jsonError(res,503,'Logout could not be saved. Retry.');}});
