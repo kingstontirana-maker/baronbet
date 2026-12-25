@@ -1008,3 +1008,5 @@ html.poker-open,html.poker-open body{overflow:hidden}
 .systemPicker label{font-size:12px;color:#9fb3a8;font-weight:700}
 .systemPicker select{flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid #2f5242;background:#13241c;color:#fff;font:600 12px system-ui,sans-serif}
 .mybetSystem{padding:6px 10px;font-size:12px;font-weight:700;color:#5ff2c4}
+/* Only themes that style it show it. */
+.password-toggle{display:none}

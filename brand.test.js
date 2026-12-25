@@ -21,7 +21,7 @@ test('BRAND=escobet serves the EscoBet name and logos from the same code',async 
   const page=await get(url);
   assert.equal(page.status,200);assert.match(page.type,/text\/html/);
   assert.match(page.text,/aria-label="EscoBet — Faqja kryesore"/);assert.match(page.text,/<p class="login-brand">ESCOBET<\/p>/);
-  assert.doesNotMatch(page.text,/Baronbet|BARONBET/,'only the logo file path keeps its name; it is served as the EscoBet logo below');
+  assert.doesNotMatch(page.text,/Baronbet|BARONBET|Monarc|MONARC/,'no other brand is named');
   assert.match(page.csp,/default-src 'self'/,'security headers still apply');
  }
  const office=await get('/backoffice.html');assert.match(office.text,/EscoBet/);assert.doesNotMatch(office.text,/EURO97/);
@@ -60,7 +60,7 @@ test('without BRAND the platform keeps its pages as written and its player site 
  const page=await get('/');
  assert.equal(page.text,fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8'));
  assert.equal((await get('/backoffice.js')).text,fs.readFileSync(path.join(__dirname,'public','backoffice.js'),'utf8'));
- const logo=await get('/assets/brand/bb.png');assert.match(logo.type,/image\/webp/,'gold monogram');
+ const logo=await get('/assets/brand/bb.png');assert.match(logo.type,/image\/svg/,'MC monogram');assert.match((await get('/assets/brand/baronbet.png')).type,/image\/svg/,'MONARC wordmark');assert.match(page.text,/<p class="login-brand">MONARC</);
  // The player site is black and gold: no green is left except where it means won or grass.
  const site=await get('/euro07.bet/vbet/user/build/main.css?v=1');assert.match(site.type,/text\/css/);
  assert.doesNotMatch(site.text,/#138360|#00765b|#102d25/i);assert.match(site.text,/\.mybetLiveMark\.won[^}]*#8cffad/);

@@ -6,8 +6,9 @@ const fs=require('fs'),path=require('path');
 // hue: the brand's main colour in degrees. Stylesheets are written in the default green;
 // every green tone is moved to this hue at the same perceived brightness (see recolorCss).
 const BRANDS={
+  // Shown to players as Monarc; the key and the file paths keep the first name.
   // siteTheme: the player stylesheet in black and gold, followed by this file.
-  baronbet:{name:'Baronbet',console:'EURO97',siteTheme:'assets/brand/baronbet/theme.css'},
+  baronbet:{name:'Monarc',console:'EURO97',siteTheme:'assets/brand/baronbet/theme.css'},
   escobet:{name:'EscoBet',console:'EscoBet',hue:216,mark:{symbol:'EB',text:'ESCO',accent:'BET'},
     // The player header crops the Baronbet wordmark with fixed offsets; this one is already tight.
     siteCss:'.brand-wordmark{width:230px;height:48px}.brand-wordmark img{position:static;left:auto;top:auto;width:100%;height:100%;object-fit:contain;object-position:left center}'}
@@ -93,7 +94,7 @@ function createBrand(key,publicDir){
     return cache.get(file);
   }
   const mark=brand.mark?`<span class="brand-symbol">${brand.mark.symbol}<span>●</span></span><span>${brand.mark.text}<span class="brand-number">${brand.mark.accent}</span>`:CONSOLE_MARK;
-  const rename=text=>text.replace(/<meta name="theme-color"[^>]*>/,'').split(CONSOLE_MARK).join(mark).replace(/Baronbet/g,brand.name).replace(/BARONBET/g,brand.name.toUpperCase()).replace(/EURO97/g,brand.console);
+  const rename=text=>text.replace(/<meta name="theme-color"[^>]*>/,'').split(CONSOLE_MARK).join(mark).replace(/Monarc/g,brand.name).replace(/MONARC/g,brand.name.toUpperCase()).replace(/EURO97/g,brand.console);
   function middleware(req,res,next){
     if(req.method!=='GET'&&req.method!=='HEAD')return next();
     if(LOGOS[req.path]){const file=logoFile(LOGOS[req.path]);return file?res.sendFile(file):next();}

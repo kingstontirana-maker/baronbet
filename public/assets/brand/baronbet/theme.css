@@ -1,4 +1,4 @@
-/* Baronbet: black and gold. Served after main.css, whose colours brand.js has already moved
+/* Monarc: black and gold. Served after main.css, whose colours brand.js has already moved
    to this palette; this file holds what is more than a colour. */
 :root{--gold:#f5c84c;--gold-deep:#c8912a;--gold-line:#3a2e14;--card-line:#2b2b2b;--card:linear-gradient(180deg,#1b1b1b,#111);--baron-accent:var(--gold);--baron-heading:#0a0a0a}
 html{color-scheme:dark}
@@ -6,6 +6,8 @@ body,button,input,select,textarea{font-family:-apple-system,BlinkMacSystemFont,"
 
 /* Header: flat black, the current page in white, balance and account in one pill */
 .top{background:#0a0a0a;border-bottom:1px solid #1c1c1c}
+.brand-wordmark{width:190px;height:36px}
+.brand-wordmark img{position:static;width:100%;height:100%;object-fit:contain;object-position:left center}
 .mainnav button{color:#9b9b9b;font-weight:500}
 .mainnav button:hover,.mainnav button.active{color:#fff}
 .mainnav button.active:after{content:none}
@@ -99,10 +101,7 @@ body:not(.live-page):not(.mybets-page) .leftcontent{background:#050505}
 #authSubmit,#saveOwnPassword,#financeDates button,.place.enabled,.desktopSlip .place.enabled,.mybetsDateRow button{background:linear-gradient(180deg,#ffd76a,#d79f33);border-color:#e8b84c;color:#171105}
 .place.enabled small{color:#171105}
 .mybetsDateRow button:hover{background:#ffdc7a}
-#authModal{background:radial-gradient(ellipse at 50% 0,#5a431455,transparent 60%),#050505}
 body.auth-required{background:#050505}
-#authModal .login-card{background:linear-gradient(180deg,#171717,#0d0d0d);border-color:#4a3a18}
-.login-brand{color:var(--gold)}
 
 .desktopSlip :is(.sliphead,.slipclose,.sliptabs,.slipModeTabs,.slipModeTabs span){border-color:#2b2b2b!important}
 .desktopSlip,.desktopSlip .slipbody,.desktopSlip .emptySlip,.desktopSlip.betslip-empty .slipbody{background:#0e0e0e}
@@ -144,4 +143,49 @@ body.auth-required{background:#050505}
   .top .actions .userAccount{gap:3px;padding-left:7px}
   .top .actions .balance,.top .actions .balance b{font-size:10px}
   .top .account .userAvatar{width:22px;height:22px;min-height:22px}
+}
+@media(min-width:651px) and (max-width:1100px){
+  /* Tablet: menu, name, pages and balance side by side */
+  .top{grid-template-columns:auto minmax(0,1fr) auto}
+  .top .brand{padding-left:64px}
+  .top .brand-wordmark{width:140px;height:28px}
+  #sportsMenuButton{left:12px;width:40px;font-size:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M2 7h18M2 15h12' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/24px 24px no-repeat}
+  .top .mainnav{justify-content:center;gap:30px}
+  .top .actions{position:static;display:flex;align-items:center;justify-content:flex-end;padding-right:12px}
+}
+
+/* Sport names always wrap inside their tile */
+.sportsbar .sport>span:last-child{width:100%;max-width:100%;white-space:normal;overflow-wrap:break-word;text-align:center;font-size:11px;line-height:12px}
+
+/* Login */
+#authModal{background:radial-gradient(620px 420px at 50% -6%,#7a591d59,transparent 70%),radial-gradient(520px 380px at 100% 108%,#5a431433,transparent 70%),#050505;padding:24px}
+#authModal .login-card{max-width:400px;padding:36px 32px 34px;background:linear-gradient(180deg,#151515,#0c0c0c);border:1px solid #2a2416;border-radius:24px;box-shadow:0 30px 90px #000c,inset 0 1px 0 #ffffff0d}
+.login-logo{width:104px;height:104px;margin:0 auto 18px;filter:drop-shadow(0 10px 26px #d79f3340)}
+.login-brand{margin:0 0 28px;padding-top:30px;background:url(/assets/brand/baronbet.png) center top/auto 26px no-repeat;font-size:0;letter-spacing:0}
+#authForm label{margin:18px 0 8px;color:#d5d5d5;font-size:13px;font-weight:500}
+#authForm input{height:52px;padding:0 16px 0 46px;border:1px solid #2c2c2c;border-radius:14px;background:#101010 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a98a3e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7'/%3E%3C/svg%3E") 15px center/20px 20px no-repeat;color:#fff;transition:border-color .15s,box-shadow .15s,background-color 99999s}
+#authForm #password{padding-right:52px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a98a3e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='10' width='16' height='11' rx='2.5'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2.5'/%3E%3C/svg%3E")}
+#authForm input::placeholder{color:#6f6f6f}
+#authForm input:focus-visible{outline:0;border-color:#d9a63d;box-shadow:0 0 0 3px #f5c84c26}
+#authForm input:-webkit-autofill{-webkit-text-fill-color:#fff}
+#authForm .password-toggle{display:block;position:relative;width:48px;height:52px;margin:-52px 0 0 auto;padding:0;border:0;border-radius:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") center/20px 20px no-repeat;cursor:pointer}
+#authForm .password-toggle[aria-pressed=true]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5c84c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+#authForm .password-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:-6px}
+#authForm .adminMsg{margin:12px 0 10px;min-height:20px;font-size:13px}
+#authSubmit{width:100%;height:52px;border:0;border-radius:14px;background:linear-gradient(180deg,#ffdc7c,#dba338);font-size:15px;font-weight:700;box-shadow:0 10px 28px #d79f3333,inset 0 1px 0 #fff6}
+#authSubmit span{transition:transform .15s}
+#authSubmit:hover span{transform:translateX(4px)}
+@media(max-width:650px){
+  /* On a phone the page itself is the form */
+  .sportsbar .sport>span:last-child{font-size:10px;line-height:11.5px}
+  #authModal{padding:24px 26px}
+  #authModal .login-card{max-width:420px;padding:0 0 28px;border:0;background:none;box-shadow:none}
+  .login-logo{width:116px;height:116px}
+}
+@media(min-width:900px) and (min-height:560px){
+  #authModal .login-card{display:grid;grid-template-columns:1fr 1.1fr;grid-template-rows:1fr auto auto 1fr;max-width:860px;padding:0;overflow:hidden}
+  .login-logo{grid-column:1;grid-row:2;width:168px;height:168px;margin:0 auto 24px}
+  .login-brand{grid-column:1;grid-row:3;margin:0}
+  #authForm{grid-column:2;grid-row:1/5;padding:52px 48px;background:#0b0b0b;border-left:1px solid #2a2416}
+  #authModal .login-card:before{content:"";grid-column:1;grid-row:1/5;background:radial-gradient(circle at 50% 38%,#8a651f4d,transparent 62%)}
 }
