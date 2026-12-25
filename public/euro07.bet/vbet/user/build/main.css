@@ -1011,3 +1011,4 @@ html.poker-open,html.poker-open body{overflow:hidden}
 /* Only themes that style it show it. */
 .password-toggle{display:none}
 .slot-slider{display:none}
+.upcoming-day{padding:9px 10px 7px;color:var(--surface-text);font-size:13px;font-weight:700}.upcoming-day span{color:var(--surface-muted);font-weight:400}

@@ -738,8 +738,14 @@ function homeLiveRow(g){
  const odds=parseOdds(g.odd),score=String(g.result||'').split(/[-:]/),home=score[0]||'—',away=score[1]||'—';
  return '<div class="sports-live-row"><button type="button" class="home-live-meta" data-home-live="'+esc(g.id)+'"><span class="home-live-clock">'+(g.stream_id?'<span class="home-live-tv" aria-label="Transmetim">▱</span>':'')+esc(g.current_minute||'LIVE')+'</span><span class="home-live-markets">'+esc(g.count_options??'')+' ›</span></button><button type="button" class="sports-live-teams" data-home-live="'+esc(g.id)+'"><span>'+esc(g.home_team||g.name)+'</span><span>'+esc(g.away_team||'')+'</span></button><button type="button" class="home-live-score" data-home-live="'+esc(g.id)+'"><span>'+esc(home)+'</span><span>'+esc(away)+'</span></button>'+oddHtml(g,'1',odds['1'])+oddHtml(g,'X',odds.X)+oddHtml(g,'2',odds['2'])+'</div>';
 }
-function upcomingTodayHtml(rows){
- const groups={};rows.filter(g=>isUpcomingToday(g)).sort((a,b)=>String(a.game_time).localeCompare(String(b.game_time))).forEach(g=>(groups[g.league||'Competition']??=[]).push(g));
+// Every match still to start, day by day, so the list does not run out before midnight.
+function upcomingHtml(rows,now=new Date()){
+ const days={};upcomingMatches(rows,now).forEach(g=>(days[String(g.game_date).slice(0,10)]??=[]).push(g));
+ const today=feedClock(now).slice(0,10),tomorrow=feedClock(new Date(now.getTime()+86400000)).slice(0,10);
+ return Object.entries(days).map(([day,items])=>'<div class="upcoming-day">'+(day===today?'Sot':day===tomorrow?'Nesër':'')+' <span>'+day.slice(8,10)+'-'+day.slice(5,7)+'</span></div>'+upcomingDayHtml(items)).join('');
+}
+function upcomingDayHtml(rows){
+ const groups={};rows.forEach(g=>(groups[g.league||'Competition']??=[]).push(g));
  return Object.entries(groups).map(([league,items])=>'<section class="today-match-list"><div class="today-league-header"><span>'+esc(league)+'</span><span>1</span><span>X</span><span>2</span></div>'+items.map(g=>{const o=parseOdds(g.odd);return '<div class="today-match-row"><button type="button" class="today-match-time" data-home-match="'+esc(g.id)+'"><span>'+esc(String(g.game_time||'').slice(0,5))+'</span><small>'+esc(g.count_options??'')+' ›</small></button><button type="button" class="today-match-teams" data-home-match="'+esc(g.id)+'"><span>'+esc(g.home_team||g.name)+'</span><span>'+esc(g.away_team||'')+'</span></button>'+oddHtml(g,'1',o['1'])+oddHtml(g,'X',o.X)+oddHtml(g,'2',o['2'])+'</div>';}).join('')+'</section>').join('')||'<div class="emptySlip">Nuk ka ndeshje të tjera që ende nuk kanë filluar sot.</div>';
 }
 function renderSportsHome(today){
@@ -748,7 +754,7 @@ function renderSportsHome(today){
   const cards=rows=>'<div class="sports-card-strip">'+rows.map(g=>{const o=parseOdds(g.odd);return '<article class="sports-fixture"><button type="button" class="home-match-open" data-home-match="'+esc(g.id)+'" aria-label="Hap marketet: '+esc((g.home_team||g.name)+' – '+(g.away_team||''))+'"><span class="sports-fixture-teams"><span>'+esc(g.home_team||g.name)+'</span><span>'+esc(g.away_team||'')+'</span></span><span class="sports-fixture-meta">'+esc(formatPrematchKickoff(g))+'<span>'+esc(g.count_options||'')+' ›</span></span></button><div class="sports-fixture-odds">'+cardOdd(g,'1',o['1'])+cardOdd(g,'X',o.X)+cardOdd(g,'2',o['2'])+'</div></article>';}).join('')+'</div>';
   const highlighted=homeExtras.featured.length?homeExtras.featured:today.filter(g=>g.home_team&&g.away_team&&Object.values(parseOdds(g.odd)).some(o=>Number(o?.odd)>1));const first=highlighted[0]?.league,featured=highlighted.filter(g=>g.league===first);const main=homeExtras.main.filter(g=>g.home_team&&g.away_team&&Object.values(parseOdds(g.odd)).some(o=>Number(o?.odd)>1));
   $('content').innerHTML='<section class="sports-home-section"><button class="sports-section-title" id="sportsToday">Ndeshjet Sot <span>Te Gjitha Ndeshjet ›</span></button>'+(featured.length?'<div class="sports-league-title">'+esc(first)+'</div>'+cards(featured):'<p>Nuk ka ndeshje.</p>')+'</section><section class="sports-home-section"><div class="sports-section-title">Ndeshjet Kryesore</div>'+cards(main)+'</section><section class="sports-home-section"><button class="sports-section-title sports-live-title" id="sportsAllLive">NË KOHË REALE <span>Te Gjitha Ndeshjet ›</span></button><div class="sports-home-live-head"><span>Futboll</span><span>1</span><span>X</span><span>2</span></div><div class="sports-live-list">'+homeExtras.live.map(homeLiveRow).join('')+'</div></section>';
-  $('content').insertAdjacentHTML('beforeend','<section class="sports-home-section home-upcoming-section"><div class="sports-section-title sports-live-title">NDESHJE NË VIJIM</div>'+upcomingTodayHtml(today)+'</section>');
+  $('content').insertAdjacentHTML('beforeend','<section class="sports-home-section home-upcoming-section"><div class="sports-section-title sports-live-title">NDESHJE NË VIJIM</div>'+upcomingHtml(fillUpcoming(today))+'</section>');
   $('content').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-home-match]')){e.preventDefault();openHomeMatch(e.target.dataset.homeMatch);}};
   cache=[...today,...homeExtras.featured,...homeExtras.main,...homeExtras.live].filter((g,i,all)=>all.findIndex(x=>String(x.id)===String(g.id))===i);bindOdds();
   $('sportsToday').onclick=()=>{sportsHomeTab='today';selectedPrematchLeague='';selectedSport='all';query='';activeLeague='';$('search').value='';$('leagueFilter').value='';load();};$('sportsAllLive').onclick=()=>setMode('live');
@@ -773,13 +779,24 @@ document.addEventListener('click',e=>{
   if(p.prematch){openHomeMatch(p.prematch);return;}
   if(p.live){const g=findLiveGame(p.live);if(g)toggleLiveMarkets(g);}
 },true);
-function isUpcomingToday(game,now=new Date()){
- const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);const values=Object.fromEntries(parts.map(p=>[p.type,p.value]));
- const today=values.year+'-'+values.month+'-'+values.day,current=values.hour+':'+values.minute+':'+values.second;
+// The feed's dates and times are Berlin time.
+function feedClock(at=new Date()){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(at),v=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ return v.year+'-'+v.month+'-'+v.day+' '+v.hour+':'+v.minute+':'+v.second;
+}
+function kickoffOf(game){
  const date=String(game.game_date||'').slice(0,10),time=String(game.game_time||'');
- if(/\bspecials?\b/i.test(String(game.league||''))||!game.home_team||!game.away_team)return false;
- if(date!==today||!/^\d{2}:\d{2}(?::\d{2})?$/.test(time)||game.current_minute!=null&&String(game.current_minute).trim()!=='')return false;
- return (time.length===5?time+':00':time)>current;
+ return /^\d{4}-\d{2}-\d{2}$/.test(date)&&/^\d{2}:\d{2}(?::\d{2})?$/.test(time)?date+' '+(time.length===5?time+':00':time):'';
+}
+function upcomingMatches(rows,now=new Date()){
+ const current=feedClock(now);
+ return rows.filter(g=>g.home_team&&g.away_team&&!/\bspecials?\b/i.test(String(g.league||''))&&(g.current_minute==null||String(g.current_minute).trim()==='')&&kickoffOf(g)>current).sort((a,b)=>kickoffOf(a).localeCompare(kickoffOf(b)));
+}
+// On a quiet day the 24 hour feed can be nearly empty: the main matches of the next days fill the list.
+function fillUpcoming(rows){
+ if(upcomingMatches(rows).length>=30)return rows;
+ const seen=new Set(rows.map(g=>String(g.id))),more=[...homeExtras.main,...homeExtras.featured].filter(g=>!seen.has(String(g.id))&&seen.add(String(g.id))&&Object.values(parseOdds(g.odd)).some(o=>Number(o?.odd)>1));
+ return [...rows,...more];
 }
 function render(data,reset=true){
   if(mode==='finance'||mode==='mybets'||mode==='livematch'||mode==='casino')return;
@@ -788,11 +805,12 @@ function render(data,reset=true){
   if(mode==='live') return renderLive(data);
   ensureSportsCatalog();
   if(mode==='home'&&sportsHomeTab==='home'&&!selectedPrematchLeague&&!query&&!activeLeague){renderSportsHome(data||[]);return;}
-  const arr=(data||[]).filter(g=>sportsHomeTab!=='today'||isUpcomingToday(g)).filter(g=>selectedPrematchLeague?(!query||searchText(JSON.stringify(g)).includes(query)):visible(g)).slice().sort((a,b)=>Number(a.order??0)-Number(b.order??0));
-  if(!arr.length){$('content').innerHTML='<div class="emptySlip">'+(sportsHomeTab==='today'?'Nuk ka ndeshje të tjera që ende nuk kanë filluar sot.':'Nuk ka ndeshje për këtë filtër.')+'</div>';return}
+  if(sportsHomeTab==='today'){data=fillUpcoming(data||[]);cache=data;}
+  const arr=(sportsHomeTab==='today'?upcomingMatches(data):data||[]).filter(g=>selectedPrematchLeague?(!query||searchText(JSON.stringify(g)).includes(query)):visible(g)).slice().sort((a,b)=>Number(a.order??0)-Number(b.order??0));
+  if(!arr.length){$('content').innerHTML='<div class="emptySlip">'+(sportsHomeTab==='today'?'Nuk ka ndeshje në vijim për momentin.':'Nuk ka ndeshje për këtë filtër.')+'</div>';return}
   const groups={};arr.forEach(g=>(groups[g.league||'Competition']??=[]).push(g));
   if(sportsHomeTab==='today'){
-    $('content').innerHTML='<div class="dayhead">Ndeshjet Sot</div>'+upcomingTodayHtml(arr);bindOdds();return;
+    $('content').innerHTML='<div class="dayhead">Ndeshjet në vijim</div>'+upcomingHtml(arr);bindOdds();return;
   }
   let html='<div class="dayhead">'+(selectedPrematchLeague?'Ndeshjet e ligës':sportsHomeTab==='today'?'Ndeshjet Sot':'Ndeshjet · 24 orët e ardhshme')+'</div>';
   for(const [league,items] of Object.entries(groups)){
