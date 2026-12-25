@@ -1640,6 +1640,45 @@ async function exitCasinoGame(){
 }
 window.addEventListener('message',e=>{if(e.data==='api_exit'&&$('casinoFrame'))exitCasinoGame().then(()=>{if(mode==='casino')renderCasinoLobby();});});
 window.addEventListener('pagehide',()=>{if($('casinoFrame')&&token)fetch(casinoApi('/exit'),{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+token}}).catch(()=>{});});
+// Slot slider on the home page. It lives outside #content, so match refreshes never restart it.
+// The active dot's fill animation is the clock: it stops by itself while the page or slider is hidden.
+const slotSlides=[
+ ['Gates of Olympus Super Scatter','gates-of-olympus-super-scatter','#6d4bd8'],['Sugar Rush 1000','sugar-rush-1000','#e65fb4'],
+ ['Big Bass Christmas Blast 1000','big-bass-christmas-blast-1000','#3f8fd6'],['Bounty Hunter','bounty-hunter','#d9853b'],
+ ['3 Magic Eggs','3-magic-eggs','#c4553a'],['Turbo 27','turbo-27','#a02be0'],
+ ['Bingo Mania','bingo-mania','#e08a1c'],['Bear Crazy','bear-crazy','#4c8a3c']];
+function mountSlotSlider(){
+ const box=$('slotSlider');if(!box)return;
+ const count=slotSlides.length;let current=0,drag=null,dragged=false;
+ box.innerHTML='<span class="slot-glow"></span><div class="slot-stage">'+slotSlides.map(([name,file])=>'<button type="button" class="slot-card" aria-label="'+esc(name)+'"><img src="/assets/slots/'+file+'.webp" alt="" width="800" height="450" loading="lazy" draggable="false"></button>').join('')+'</div><div class="slot-dots">'+slotSlides.map(([name])=>'<button type="button" aria-label="Shfaq '+esc(name)+'"><i></i></button>').join('')+'</div>';
+ const stage=box.querySelector('.slot-stage'),cards=[...stage.children],dots=[...box.querySelector('.slot-dots').children];
+ // Shortest way round, so the row has no beginning or end.
+ const place=shift=>cards.forEach((card,i)=>{let offset=((i-current+shift)%count+count)%count;if(offset>=count/2)offset-=count;card.style.setProperty('--o',offset);card.style.setProperty('--a',Math.min(Math.abs(offset),3));card.style.zIndex=String(10-Math.round(Math.abs(offset)*2));card.classList.toggle('far',Math.abs(offset)>2.5);});
+ const show=index=>{current=(index%count+count)%count;place(0);
+  cards.forEach((card,i)=>{card.classList.toggle('active',i===current);card.tabIndex=i===current?0:-1;});
+  dots.forEach((dot,i)=>{dot.classList.toggle('active',i===current);if(i===current)dot.setAttribute('aria-current','true');else dot.removeAttribute('aria-current');});
+  box.style.setProperty('--glow',slotSlides[current][2]);};
+ box.addEventListener('animationend',e=>{if(e.animationName==='slot-progress')show(current+1);});
+ dots.forEach((dot,i)=>dot.onclick=()=>show(i));
+ cards.forEach((card,i)=>card.onclick=()=>{if(dragged)return;if(i===current)openSlotGame(slotSlides[i][0]);else show(i);});
+ stage.addEventListener('pointerdown',e=>{dragged=false;if(e.button===0)drag={id:e.pointerId,x:e.clientX,step:cards[current].offsetWidth*.7,shift:0};});
+ stage.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const distance=e.clientX-drag.x;
+  if(!dragged){if(Math.abs(distance)<8)return;dragged=true;stage.setPointerCapture(e.pointerId);box.classList.add('dragging');}
+  drag.shift=Math.max(-2,Math.min(2,distance/drag.step));place(drag.shift);});
+ const release=e=>{if(!drag||e.pointerId!==drag.id)return;const shift=drag.shift;drag=null;box.classList.remove('dragging');
+  if(dragged)show(current-(Math.abs(shift)<.18?0:Math.sign(shift)*Math.max(1,Math.round(Math.abs(shift)))));setTimeout(()=>{dragged=false;},0);};
+ stage.addEventListener('pointerup',release);stage.addEventListener('pointercancel',release);
+ show(0);
+}
+// Opens the game when the casino already offers it under this name, otherwise the lobby.
+async function openSlotGame(name){
+ const plain=text=>String(text).toLowerCase().replace(/[^a-z0-9]/g,'');
+ await openCasino({product:'casino'});
+ if(mode!=='casino'||casinoProduct!=='casino'||!$('casinoGrid'))return;
+ const game=(casinoGames.casino||[]).find(g=>plain(g.name)===plain(name)),tile=game&&$('casinoGrid').querySelector('[data-casino-game="'+game.id+'"]');
+ if(tile)launchCasinoGame(Number(game.id),tile);else $('casinoMsg').textContent=name+' vjen së shpejti.';
+}
+mountSlotSlider();
 document.querySelector('[data-sidebar-casino]').addEventListener('click',()=>{if(mode!=='casino'||casinoProduct!=='casino')openCasino({product:'casino'});});
 document.querySelector('[data-sidebar-poker]')?.addEventListener('click',()=>{if(mode!=='casino'||casinoProduct!=='poker')openCasino({product:'poker'});});
 
