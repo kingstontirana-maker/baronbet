@@ -559,11 +559,33 @@ async function settlementRulesPage(ctx){
   const plain=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   ctx.commit(settlementTabs('rules')+`<div class="info-note"><strong>Ndeshja e shembujve:</strong> ${esc(d.example)}<br>Bileta zbardhet vetëm kur të dhënat e furnizuesit e provojnë rezultatin; ndryshe mbetet në pritje për operatorin. Ndeshjet me kohë shtesë mbeten në pritje.</div>
    <div class="toolbar"><input id="ruleSearch" placeholder="Kërko treg…" aria-label="Kërko treg"><select id="ruleGroup" aria-label="Grupi"><option value="">Të gjitha grupet</option>${d.groups.map(g=>`<option>${esc(g)}</option>`).join('')}</select><select id="ruleWhere" aria-label="Prematch ose Live"><option value="">Prematch dhe Live</option><option>Prematch</option><option>Live</option></select></div><div id="ruleList"></div>`);
+  const eye=m=>m.combinations?`<button type="button" class="rule-eye" data-rule="${m.id}" aria-label="Shiko të gjitha kombinimet: ${esc(m.names[0])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12"/><circle cx="12" cy="12" r="3"/></svg><span>${m.combinations>1?number(m.combinations)+' kombinime':'Detajet'}</span></button>`:'';
   const columns=[['TREGU',m=>m.names.map(n=>`<strong>${esc(n)}</strong>`).join('<br>')+`<span class="subline">${esc(m.where)}</span>`],['SI LLOGARITET',m=>`<div class="rule-text">${esc(m.text)}</div>`],
-   ['SHEMBULL',m=>m.examples.length?(m.note?`<span class="subline">${esc(m.note)}</span>`:'')+m.examples.map(e=>`<div class="rule-example"><span>${esc(e.option)}</span>${resultBadge(e.result,e.result==='pending'?'Te operatori':'')}</div>`).join('')+(m.examples[0].market?`<span class="subline">për: ${esc(m.examples[0].market)}</span>`:''):resultBadge('pending','Te operatori')]];
+   ['SHEMBULL',m=>m.examples.length?(m.note?`<span class="subline">${esc(m.note)}</span>`:'')+m.examples.map(e=>`<div class="rule-example"><span>${esc(e.option)}</span>${resultBadge(e.result,e.result==='pending'?'Te operatori':'')}</div>`).join('')+eye(m):resultBadge('pending','Te operatori')]];
   const draw=()=>{const q=plain($('ruleSearch').value.trim()),group=$('ruleGroup').value,where=$('ruleWhere').value;
    const found=d.markets.filter(m=>(!group||m.group===group)&&(!where||m.where.includes(where))&&(!q||plain(m.names.join(' ')).includes(q)));
    $('ruleList').innerHTML=d.groups.map(g=>[g,found.filter(m=>m.group===g)]).filter(([,rows])=>rows.length).map(([g,rows])=>panel(g,number(rows.length)+' rregulla',`<div class="rule-table">${table(rows,columns)}</div>`)).join('')||empty('Asnjë treg nuk u gjet','Provo një emër tjetër.');};
+  // Hovering the eye shows the text, a click opens every combination.
+  const loaded=new Map(),load=id=>{if(!loaded.has(id)){const p=ctx.get('/api/center/settlement-rules/'+id);loaded.set(id,p);p.catch(()=>loaded.delete(id));}return loaded.get(id);};
+  const label={won:'Fituese kur',half_won:'Gjysmë fituese kur',void:'Kthehet shuma kur',half_lost:'Gjysmë humbëse kur',lost:'Humbëse kur',open:'Te operatori kur'};
+  const cases=(o,examples)=>(o.impossible?'<div class="rule-case open">Ky kombinim nuk mund të dalë asnjëherë fitues.</div>':'')+o.cases.map(c=>`<div class="rule-case ${c.result}"><b>${label[c.result]}</b> ${esc(c.text)}${examples&&c.examples?.list.length?`<span class="rule-scores">${c.examples.list.map(x=>`<i>${esc(x)}</i>`).join('')}${c.examples.more?'<i>…</i>':''}</span>`:''}</div>`).join('');
+  document.getElementById('ruleTip')?.remove();
+  const tip=document.createElement('div');tip.id='ruleTip';tip.className='rule-tip';tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);routeAbort.signal.addEventListener('abort',()=>tip.remove(),{once:true});
+  let over=null;const hide=()=>{over=null;tip.hidden=true;};
+  const place=b=>{const r=b.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;const fits=r.top-h-8>=8||r.bottom+h+8<=innerHeight-8;tip.style.left=(fits?Math.max(12,Math.min(innerWidth-w-12,r.right-w)):Math.max(12,r.left-w-12))+'px';tip.style.top=(r.top-h-8>=8?r.top-h-8:Math.max(8,Math.min(innerHeight-h-8,r.bottom+8)))+'px';};
+  const show=async b=>{over=b;tip.innerHTML='<small>Po llogaritet…</small>';tip.hidden=false;place(b);try{const d=await load(b.dataset.rule);if(over!==b)return;if(!b.isConnected||$('dialog').open)return hide();const from=d.options.length>8?Math.floor(d.options.length/4)*2:0,few=d.options.slice(from,from+(d.options.length>4?3:4)),rest=d.options.length-few.length;
+   tip.innerHTML=`<strong>${esc(d.name)}</strong>${few.map(o=>`<div class="rule-tip-option"><span class="rule-option">${esc(o.option)}</span><div>${cases(o,false)}</div></div>`).join('')}<small>${rest?'Edhe '+rest+' kombinime të tjera. ':''}Kliko syrin për të gjitha rastet me shembuj.</small>`;tip.hidden=false;place(b);}catch(_){hide();}};
+  const open=async b=>{hide();b.disabled=true;try{const d=await load(b.dataset.rule);if(!ctx.valid())return;
+   showDialog(d.name,`<div class="rule-detail"><p>${esc(d.text)}</p>${d.scene?`<p class="subline">Numrat janë shembuj të llogaritur nga motori: ${esc(d.scene.toLowerCase())}.</p>`:''}${d.options.length>8?'<input id="ruleOption" placeholder="Kërko kombinim, p.sh. 1 -0.5" aria-label="Kërko kombinim">':''}<div id="ruleOptions">${d.options.map(o=>`<section data-option="${esc(plain(o.option).replace(/\s/g,''))}"><span class="rule-option">${esc(o.option)}</span><div>${cases(o,true)}</div></section>`).join('')}</div></div>`,d.where+' · '+(d.options.length>1?number(d.options.length)+' kombinime':'Detajet'));
+   $('dialog').classList.add('params-dialog');$('dialogBody').scrollTop=0;
+   if($('ruleOption'))$('ruleOption').oninput=e=>{const q=plain(e.target.value).replace(/\s/g,'');document.querySelectorAll('#ruleOptions section').forEach(s=>s.hidden=!s.dataset.option.includes(q));};
+  }catch(e){notice(e.message,true);}finally{b.disabled=false;}};
+  const listEl=$('ruleList'),eyeOf=e=>e.target.closest?.('.rule-eye');
+  listEl.addEventListener('pointerover',e=>{const b=eyeOf(e);if(b&&e.pointerType==='mouse'&&b!==over)show(b);});
+  listEl.addEventListener('pointerout',e=>{const b=eyeOf(e);if(b&&!b.contains(e.relatedTarget))hide();});
+  listEl.addEventListener('focusin',e=>{const b=eyeOf(e);if(b?.matches(':focus-visible'))show(b);});listEl.addEventListener('focusout',hide);
+  addEventListener('scroll',hide,{passive:true,signal:routeAbort.signal});
+  listEl.addEventListener('click',e=>{const b=eyeOf(e);if(b)open(b);});
   $('ruleSearch').oninput=draw;$('ruleGroup').onchange=draw;$('ruleWhere').onchange=draw;draw();
 }
 async function settlementCheckPage(ctx,query){

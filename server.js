@@ -965,7 +965,7 @@ async function start(){
   setInterval(()=>{try{platformRules.expirePending(t=>notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:t.reason?'market-closed':'timeout'}),s=>competitions.closedReason(s));}catch(e){console.error('Pending ticket sweep:',e.message);}},30000).unref();
   access.mount(app);
   const selectionStatus=require('./selection-status')({all,get,run,tx,now,money});
-  require('./settlement-catalog').mount(app,centerAuth,(sel,m)=>evaluateSelection(sel,buildStats(m.timeline,m.score),{finished:true,score:m.score},m.timeline));
+  require('./settlement-catalog').mount(app,centerAuth,(sel,m)=>evaluateSelection(sel,m.stats||=buildStats(m.timeline,m.score),{finished:true,score:m.score},m.timeline));
   require('./settlement-check')({all,verdict:selectionVerdict}).mount(app,centerAuth);
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));
   const ticketAcceptance=require('./ticket-acceptance').createAcceptance({run,get,all,tx,now,money});

@@ -1,7 +1,8 @@
 'use strict';
 // What the Center reads under "Rregullat e tregjeve": every market, how it is settled and an
 // example. The results of the examples are computed by the engine itself, never typed here.
-const rules=require('./settlement-markets');
+const rules=require('./settlement-markets'),{explain}=require('./settlement-explain');
+const prematchOptions=require('./settlement-options.json');
 const ev=(type_id,team,value,minute,game_status)=>({type_id:String(type_id),team:String(team),value:String(value),minute,game_status:String(game_status)});
 // Half time 1-0, final 1-2; corners 2-1 and 3-4; yellow cards 1-2, one red card for the guest.
 const timeline=[ev(2,1,1,'05:00',1),ev(1,1,1,'12:00',1),ev(40,1,1,'Danny Welbeck',1),ev(2,2,2,'20:00',1),ev(4,1,1,'30:00',1),ev(2,1,3,'40:00',1),ev(5,0,0,'1-0',2),
@@ -85,7 +86,7 @@ add('halves','L','Shenon Udhetuesi ne P2','Mysafiri duhet të shënojë në pjes
 const bothParts='Duhet të dalin të dyja pjesët e zgjedhjes: ';
 add('combo','P','Rezultat Final & Nr i Golave në Ndeshje',bothParts+'rezultati final dhe numri i golave të ndeshjes.','2/3+ ; 2/0-2');
 add('combo','PL','Rezultat Final/Gol-Jo Gol',bothParts+'rezultati final dhe Gol/Jo Gol.','2/Gol ; 2/JoGol',{live:'Rezultat Final/Gol-Gol'});
-add('combo','L',['Rezultati Final Gola 3+','Rezultati Final Gola 4+'],bothParts+'rezultati final dhe të paktën 3 gola (4 te "Gola 4+").','2|3+ ; 1|3+',{id:'6810'});
+add('combo','L',['Rezultati Final Gola 3+','Rezultati Final Gola 4+'],bothParts+'rezultati final dhe të paktën 3 gola (4 te "Gola 4+").','2|3+ ; 1|3+');
 add('combo','P','Dopio Shans me Kombinime',bothParts+'dopio shansi final dhe numri i golave.','X2_3+ ; 1X_2+');
 add('combo','P','Dopio Shans & Gol/JGol',bothParts+'dopio shansi final dhe Gol/Jo Gol.','X2_Gol ; X2_JoGol');
 add('combo','P','Dopio shans(koha e plote) & Gol/JoGol Pj1',bothParts+'dopio shansi final dhe Gol/Jo Gol në pjesën e parë.','X2/JoGol ; X2/Gol');
@@ -108,8 +109,8 @@ for(const [n,w] of [['Fiton Pritesi','fiton vendasi'],['Barazim','ndeshja mbylle
 }
 
 add('order','P','Cila Skuadër Shënon Golin e 1rë','Skuadra që shënon golin e parë. Pa gola fiton "S\'ka Gol".','1~1 ; 2~1');
-add('order','L',['Shenon golin e pare (skuadra)','Shenon golin e dyte (skuadra)','Shenon golin e trete (skuadra)','Shenon golin e katert (skuadra)','Shenon golin e peste (skuadra)'],'Skuadra që shënon golin me atë radhë (i parë, i dytë, i tretë…) në gjithë ndeshjen. "S\'ka Gol" fiton kur ai gol nuk vjen.','1 ; S\'ka Gol',{id:'6578'});
-add('order','L',['Shenon Golin e 2 Pjesa1','Shenon Golin e 1 Pjesa1','Shenon Golin e 3 Pjesa1'],'Skuadra që shënon golin me atë radhë brenda pjesës së parë. "S\'ka Gol" fiton kur ai gol nuk vjen. '+half1,'S\'ka Gol ; 1',{id:'6801'});
+add('order','L',['Shenon golin e pare (skuadra)','Shenon golin e dyte (skuadra)','Shenon golin e trete (skuadra)','Shenon golin e katert (skuadra)','Shenon golin e peste (skuadra)'],'Skuadra që shënon golin me atë radhë (i parë, i dytë, i tretë…) në gjithë ndeshjen. "S\'ka Gol" fiton kur ai gol nuk vjen.','1 ; S\'ka Gol');
+add('order','L',['Shenon Golin e 2 Pjesa1','Shenon Golin e 1 Pjesa1','Shenon Golin e 3 Pjesa1'],'Skuadra që shënon golin me atë radhë brenda pjesës së parë. "S\'ka Gol" fiton kur ai gol nuk vjen. '+half1,'S\'ka Gol ; 1');
 add('order','P','Cila Skuadër Shënon Golin e fundit','Skuadra që shënon golin e fundit të ndeshjes.','2 ; 1');
 add('order','P','Goli i Pare ne Pjese te Pare','Skuadra që shënon golin e parë brenda pjesës së parë. '+half1,'1 1~1 ; S\'ka 1~1');
 add('order','P',['Koha e shenimit te Golit 1re (10 minuta)','Koha e shenimit te Golit 1re (15 minuta)'],'Minuta e golit të parë duhet të jetë brenda intervalit. Minutat shtesë llogariten si 45 ose 90. Pa gola, humbet.','31-40 1~1');
@@ -127,14 +128,14 @@ add('corners','P','Total Korne','Të gjithë kornerët e ndeshjes kundrejt vijë
 add('corners','L','Lart/Poshtë Korne','Të gjithë kornerët e ndeshjes kundrejt vijës.'+cornerNote,'Lart 6.5~6.5 ; Poshte 6.5~6.5',{id:'6615'});
 add('corners','L','Lart/Poshtë Korne Totali','Lart, Poshtë ose numri i saktë i kornerëve të ndeshjes.','Sakte 7 ; Lart 7.5',{id:'6784'});
 add('corners','P','Total Korne Pj1','Kornerët e pjesës së parë kundrejt vijës. '+half1,'Poshte 3.5~3.5 ; Lart 3.5~3.5');
-add('corners','L',['Lart/Poshtë Korne Pjesa 1-rë','Lart/Poshtë Korne Totali Pjesa 1-rë'],'Kornerët e pjesës së parë kundrejt vijës. '+half1,'Lart 2.5~2.5 ; Poshte 2.5~2.5',{id:'6847'});
+add('corners','L',['Lart/Poshtë Korne Pjesa 1-rë','Lart/Poshtë Korne Totali Pjesa 1-rë'],'Kornerët e pjesës së parë kundrejt vijës. '+half1,'Lart 2.5~2.5 ; Poshte 2.5~2.5');
 add('corners','P','Shuma total e korneve','Kornerët e ndeshjes duhet të jenë brenda intervalit.','7+ ; 13+');
 add('corners','P','Tek/Cift Korne','Shuma e kornerëve të ndeshjes: tek (Odd) ose çift (Even).','Odd ; Even');
 add('corners','P','45/90 Korne','Kush ka më shumë kornere në pushim dhe kush në fund.','1/2 ; 2/2');
 add('corners','P','Ne cilen pjese do behen me shume korne','Krahasohen kornerët e pjesës së parë me të dytën.','Pj2 ; Pj1');
 add('corners','PL','Godet kornen e fundit','Skuadra që godet kornerin e fundit të ndeshjes.','2 ; 1');
 add('corners','P','Godet kornen e fundit ne Pj1','Skuadra që godet kornerin e fundit të pjesës së parë. '+half1,'1 ; 2');
-add('corners','L',['Godet kornen e dyte','Godet kornen e trete','Godet kornen e katert','Godet kornen e peste'],'Skuadra që godet kornerin me atë radhë. Nëse ai korner nuk goditet, mbetet për operatorin.','2 ; 1',{id:'6637'});
+add('corners','L',['Godet kornen e dyte','Godet kornen e trete','Godet kornen e katert','Godet kornen e peste'],'Skuadra që godet kornerin me atë radhë. Nëse ai korner nuk goditet, mbetet për operatorin.','2 ; 1');
 add('corners','L','Gara e Korneve','Skuadra që arrin e para numrin e kornerëve (3, 5, 7, 9). X fiton kur nuk e arrin asnjëra.','1 3~3 ; X 5~5',{id:'6654'});
 
 const redNote=' Kur ka karton të kuq, zbardhet vetëm nëse rezultati është i njëjtë në çdo mënyrë numërimi.';
@@ -157,13 +158,45 @@ add('none','P',['A do te kete penallti gjate ndeshjes?','Ka penallti ne pjese te
 add('none','PL',['Skuadra qe kualifikohet','A do te kete kohe shtese?','A do shkoje ndeshja me penallti?','Shkon ne shtese & Total Gola','Metoda e Fitores'],'Kualifikimi, shtesat dhe penalltitë. '+manual);
 add('none','L',['Fitohet Loja ne Shtese','Fitohet Loja mbas Penalltive','Menyra e Fitores'],'Shtesat dhe penalltitë. '+manual);
 
+// Every option of the live markets; the prematch ones are listed in settlement-options.json.
+const lines=(from,to,step,make)=>{const out=[];for(let x=from;x<=to+1e-9;x+=step)out.push(...make(Number(x.toFixed(2))));return out;};
+const overUnder=(from,to)=>lines(from,to,1,x=>[['Lart '+x,String(x)],['Poshte '+x,String(x)]]);
+const asian=max=>lines(-max,max,.25,x=>{const l=(x>0?'+':'')+x;return [['1 '+l,l],['2 '+l,l]];});
+const plain=(...o)=>o.map(x=>[x]);
+const exactCorners=(from,to)=>lines(from,to,1,x=>[['Lart '+(x+.5),String(x+.5)],['Sakte '+x,''],['Poshte '+(x-.5),String(x-.5)]]);
+function liveOptions(name){
+ const k=rules.key(name);let m;
+ if(/^dopioshans/.test(k))return plain('1X','12','X2');
+ if(k==='handikap aziatik')return asian(3);if(/^handikap aziatik pjesa/.test(k))return asian(1.5);
+ if(/^sa gola do shenohen/.test(k))return overUnder(.5,7.5);if(/^nr-gola/.test(k))return plain('0 Gola','1 Gol','2 Gola','3+ Gola');
+ if(/^handikap live/.test(k)){const l=name.match(/\((\d:\d)\)/)[1];return ['1','X','2'].map(x=>[x+' '+l,l]);}
+ if(k==='pjesa pare/pjesa dyte')return ['1','X','2'].flatMap(a=>['1','X','2'].map(b=>[a+'-'+b]));
+ if((m=k.match(/^rezultati final gola (\d)\+$/)))return plain('1|'+m[1]+'+','X|'+m[1]+'+','2|'+m[1]+'+');
+ if(/^shenon golin e \w+/.test(k))return plain('1',"S'ka Gol",'2');if(/^godet kornen/.test(k))return plain('1','2');
+ if(k==='gara e korneve')return ['3','5','7','9'].flatMap(x=>['1','X','2'].map(w=>[w+' '+x,x]));
+ if(/korne totali pjesa/.test(k))return exactCorners(2,8);if(/korne totali/.test(k))return exactCorners(3,15);if(/korne pjesa/.test(k))return overUnder(1.5,8.5);if(/korne$/.test(k))return overUnder(2.5,16.5);
+ if(/^rezultati pjesa i$/.test(k))return plain('1','X','2');
+ return plain('Po','Jo');
+}
+// One row for every market name.
+const rows=list.flatMap(m=>m.group===G.none?[{...m}]:m.names.map(name=>{
+ const live=m.where==='Live',options=/Lojtari/.test(name)?[['Emri i lojtarit']]:live?liveOptions(name):prematchOptions[rules.key(name)];
+ return {...m,names:m.live?[name,m.live]:[name],detail:{name,id:m.id||(live?'6000':'1'),live,placed:!!m.placed,options}};
+}));
+
 // settle(selection, match) is the engine: it returns the outcome or null.
 function build(settle){
  const run=(market,m,option)=>{const [selection,line='']=option.split('~');
   const out=settle({market,market_id:m.id||(m.where==='Live'?'6000':'1'),acceptance_type:m.where==='Live'?'live':'prematch',selection,special_value:line,odd:2,placed_info:m.placed?JSON.stringify({score:m.placed}):null},example);
   return {option:selection,result:out?.status||'pending'};};
- return {example:example.text,groups:Object.values(G),markets:list.map(m=>({group:m.group,where:m.where,names:m.live?[...m.names,m.live]:m.names,text:m.text,note:m.note||'',auto:m.group!==G.none,
-  examples:m.options.map(o=>({...run(m.names[0],m,o),...(m.names.length>1?{market:m.names[0]}:{})}))}))};
+ // A row made from a shared one takes its own options when the shared example is not one of them.
+ const own=m=>{const shown=m.options.map(o=>run(m.names[0],m,o));return m.group===G.none||shown.some(e=>e.result!=='pending')?shown:m.detail.options.slice(0,3).map(o=>run(m.names[0],m,o.join('~')));};
+ return {example:example.text,groups:Object.values(G),markets:rows.map((m,id)=>({id,group:m.group,where:m.where,names:m.names,text:m.text,note:m.note||'',auto:m.group!==G.none,combinations:m.detail?m.detail.options.length:0,examples:own(m)}))};
 }
-function mount(app,guard,settle){let ready;app.get('/api/center/settlement-rules',guard,(req,res)=>res.json(ready||=build(settle)));}
-module.exports={build,mount,list,key:rules.key};
+function mount(app,guard,settle){
+ let ready;const details=new Map();
+ app.get('/api/center/settlement-rules',guard,(req,res)=>res.json(ready||=build(settle)));
+ // Computed on the first look at a market, then kept.
+ app.get('/api/center/settlement-rules/:id',guard,async(req,res)=>{try{const id=Number(req.params.id),row=rows[id];if(!row?.detail)return res.status(404).json({error:'Tregu nuk u gjet.'});if(!details.has(id))details.set(id,explain(row.detail,settle));const {name,scene,options}=await details.get(id);res.json({name,scene,text:row.text,where:row.where,options:options.map(({results,...o})=>o)});}catch(e){details.delete(Number(req.params.id));res.status(500).json({error:'Shpjegimi i tregut dështoi.'});}});
+}
+module.exports={build,mount,list,rows,key:rules.key};
