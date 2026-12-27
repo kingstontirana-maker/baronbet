@@ -1,8 +1,9 @@
 'use strict';
+const systemBets=require('./system-bets');
 module.exports=function({all,get,run,tx,now,money}){
  if(!all('PRAGMA table_info(bet_selections)').some(c=>c.name==='manual_result'))run('ALTER TABLE bet_selections ADD COLUMN manual_result TEXT');
  function update(betId,selectionId,status,actor){
-  if(!['won','pending','lost'].includes(status))throw Error('Status i pavlefshëm.');
+  if(!['won','pending','lost','void','half_won','half_lost'].includes(status))throw Error('Status i pavlefshëm.');
   return tx(()=>{
    const bet=get('SELECT * FROM bets WHERE id=?',[betId]);
    if(!bet||!['pending','accepted','won','lost','void'].includes(bet.status))throw Error('Bileta nuk mund të ndryshohet.');
@@ -14,8 +15,14 @@ module.exports=function({all,get,run,tx,now,money}){
     const selections=all('SELECT odd,result_status FROM bet_selections WHERE bet_id=?',[betId]);
     const factor=s=>s.result_status==='won'?Number(s.odd):s.result_status==='void'?1:s.result_status==='half_won'?(Number(s.odd)+1)/2:s.result_status==='half_lost'?0.5:0;
     const complete=selections.every(s=>['won','lost','void','half_won','half_lost'].includes(s.result_status));
-    ticketStatus=selections.some(s=>s.result_status==='lost')?'lost':complete?(selections.every(s=>s.result_status==='void')?'void':'won'):'accepted';
-    payout=complete&&ticketStatus!=='lost'?money(Number(bet.stake)*money(selections.reduce((n,s)=>n*factor(s),1))):0;
+    if(bet.system_size){
+     // A system pays its winning lines; one lost leg does not lose the ticket.
+     const out=systemBets.settle(selections.map(s=>['won','lost','void','half_won','half_lost'].includes(s.result_status)?{status:s.result_status,factor:factor(s)}:null),Number(bet.system_size),Number(bet.stake));
+     ticketStatus=out?out.status:'accepted';payout=out?out.payout:0;
+    }else{
+     ticketStatus=selections.some(s=>s.result_status==='lost')?'lost':complete?(selections.every(s=>s.result_status==='void')?'void':'won'):'accepted';
+     payout=complete&&ticketStatus!=='lost'?money(Number(bet.stake)*money(selections.reduce((n,s)=>n*factor(s),1))):0;
+    }
     adjustment=money(payout-Number(bet.payout||0));
     if(adjustment){
      const user=get('SELECT balance FROM users WHERE id=?',[bet.user_id]);

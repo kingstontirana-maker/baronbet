@@ -49,6 +49,7 @@ const modules=[
   {key:'accounts',title:'Llogaritë',nav:'Llogaritë',description:'Llogaritë brenda strukturës suaj, të organizuara sipas rolit.',icon:'idcard',permission:'users.view'},
   {key:'network',title:'Hierarkia e rrjetit',nav:'Rrjeti',description:'Eksploroni marrëdhëniet dhe strukturën e çdo dege.',icon:'tree',permission:'users.view'},
   {key:'bets',title:'Menaxhimi i biletave',nav:'Biletat',description:'Kontrolloni biletat, propozoni koeficientë dhe administroni rezultatet.',icon:'ticket',permission:'bets.view',group:'OPERACIONET'},
+  {key:'settlement-check',title:'Kontrolli i zbardhjes',nav:'Zbardhja',description:'Krahason rezultatet e dhëna me të dhënat përfundimtare të furnizuesit.',icon:'rules',center:true},
   {key:'notifications',title:'Njoftimet e platformës',nav:'Njoftime',description:'Probleme të identifikuara automatikisht dhe historiku i tyre.',icon:'bell',center:true},
   {key:'api-monitor',title:'API Monitor',nav:'API Monitor',description:'Live requests, response times and connection health.',icon:'monitor',center:true},
   {key:'live',title:'Monitorimi live',nav:'Live',description:'Ndeshjet aktive dhe gjendja e furnizimit me të dhëna.',icon:'broadcast',permission:'bets.view'},
@@ -549,6 +550,31 @@ async function eventRiskDialog(eventId,eventName,selectedScope=null,kind='events
   bindForm('eventRiskForm',async f=>{await api(url,'PUT',{scopeId:Number(f.get('scopeId')),maxStake:f.get('maxStake')===''?null:Number(f.get('maxStake')),maxPayout:f.get('maxPayout')===''?null:Number(f.get('maxPayout'))});await eventRiskDialog(eventId,eventName,Number(f.get('scopeId')),kind);notice(isLeague?'Limitet e ligës u ruajtën.':'Limitet e eventit u ruajtën.');});
   $('removeEventLimit').onclick=async()=>{const btn=$('removeEventLimit');btn.disabled=true;try{await api(url+'/'+$('eventRiskScope').value,'DELETE');await eventRiskDialog(eventId,eventName,null,kind);notice('Limiti u hoq.');}catch(e){$('dialogMessage').textContent=e.message;$('dialogMessage').hidden=false;btn.disabled=false;}};
 }
+const resultNames={won:'Fituese',lost:'Humbëse',void:'Rimbursim',half_won:'Gjysmë fituese',half_lost:'Gjysmë humbëse',pending:'Në pritje',cancelled:'Anuluar'};
+async function settlementCheckPage(ctx,query){
+  const days=[1,7,30,90].includes(Number(query.get('days')))?Number(query.get('days')):7;
+  const items=[],counts={ok:0,wrong:0,open:0,unproved:0,playing:0};let checked=0,cursor=0;
+  const names=[['wrong','Gabim'],['open','Pa zbardhur'],['unproved','Nuk verifikohen'],['ok','Në rregull'],['playing','Ndeshje pa mbaruar']];let tab='wrong';
+  const result=s=>`<span class="badge ${s==='won'||s==='half_won'?'won':s==='lost'||s==='half_lost'?'lost':'pending'}">${esc(resultNames[s]||s)}</span>`;
+  const columns=[['BILETA',r=>`<a href="#/ticket/${r.betId}"><strong>T-${r.betId}</strong></a><span class="subline">${esc(r.username)} · ${esc(date(r.placedAt))}</span>`],
+   ['NDESHJA',r=>`${esc(r.match)}<span class="subline">${r.score?'Final '+esc(r.score):'Pa rezultat final'}${r.half?' · Pushim '+esc(r.half):''}</span>`],
+   ['TREGU',r=>`${esc(r.market)}<span class="subline">${esc(r.selection)} @ ${r.odd.toFixed(2)}</span>`],
+   ['TANI',r=>result(r.current)+(r.manual?'<span class="subline">Vendosur me dorë</span>':'')],
+   ['DUHET',r=>r.expected?result(r.expected):`<span class="subline">${esc(r.reason)}</span>`],
+   ['',r=>r.expected&&can('bets.settle')?`<button type="button" class="button small" data-fix="${r.selectionId}">Korrigjo</button>`:r.kind==='open'?selectionStatusButtons({id:r.betId,status:r.ticketStatus},{id:r.selectionId,result_status:r.current}):'']];
+  const render=busy=>{if(!ctx.valid())return;
+   ctx.commit(`<div class="period-tabs" aria-label="Periudha">${[[1,'24 orë'],[7,'7 ditë'],[30,'30 ditë'],[90,'90 ditë']].map(([n,label])=>`<a class="button small ${n===days?'primary':''}" href="#/settlement-check?days=${n}">${label}</a>`).join('')}</div>
+    <div class="info-note" role="status">${busy?'Duke kontrolluar… ':'Kontrolli mbaroi: '}${number(checked)} përzgjedhje.</div>
+    <div class="period-tabs">${names.map(([k,label])=>`<button type="button" data-check-tab="${k}" class="${tab===k?'active':''}" aria-pressed="${tab===k}">${label} (${counts[k]})</button>`).join('')}</div>
+    ${['ok','playing'].includes(tab)?`<div class="info-note">${tab==='ok'?'Këto rezultate përputhen me të dhënat e furnizuesit.':'Këto presin fundin e ndeshjes ose të dhënat e furnizuesit.'}</div>`:panel(names.find(n=>n[0]===tab)[1],tab==='wrong'?'Rezultati i dhënë nuk përputhet me furnizuesin.':tab==='open'?'Ndeshja ka mbaruar, por përzgjedhja është ende në pritje.':'Kanë rezultat, por furnizuesi nuk jep të dhëna për ta provuar.',table(items.filter(r=>r.kind===tab),columns))}`);
+   document.querySelectorAll('[data-check-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.checkTab;render(busy);});
+   document.querySelectorAll('[data-fix]').forEach(b=>b.onclick=async()=>{const r=items.find(x=>x.selectionId===Number(b.dataset.fix));
+    if(!confirm(`T-${r.betId} · ${r.market} · ${r.selection}\n${resultNames[r.current]} → ${resultNames[r.expected]}\n\nStatusi i biletës dhe balanca e lojtarit rillogariten.`))return;
+    b.disabled=true;try{await api('/api/operator/tickets/'+r.betId+'/selections/'+r.selectionId+'/status','POST',{status:r.expected});counts[r.kind]--;counts.ok++;r.kind='ok';render(busy);notice('Rezultati u korrigjua.');}catch(e){b.disabled=false;notice(e.message,true);}});
+  };
+  render(true);
+  do{const d=await ctx.get('/api/center/settlement-check?'+new URLSearchParams({days,cursor}));if(!ctx.valid())return;checked+=d.checked;for(const k in counts)counts[k]+=d.counts[k];items.push(...d.items);cursor=d.next;render(!!cursor);}while(cursor);
+}
 async function apiMonitorPage(ctx){
   let data=null,tab='realtime',retry,closed=false;const signal=routeAbort.signal;
   signal.addEventListener('abort',()=>{closed=true;clearTimeout(retry);},{once:true});
@@ -682,6 +708,7 @@ async function renderRoute(){
     if(key==='finance')return await financePage(ctx,parts[1]||'ledger');
     if(key==='permissions')return await permissionsPage(ctx);
     if(key==='risk')return await riskPage(ctx);
+    if(key==='settlement-check')return await settlementCheckPage(ctx,query);
     if(key==='notifications')return await platformNotificationsPage(ctx);
     if(key==='casino')return await casinoPage(ctx);
     if(key==='poker')return await casinoPage(ctx,'poker');

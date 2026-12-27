@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('fs'),vm=require('vm');
-const source=fs.readFileSync('server.js','utf8'),ctx={};vm.createContext(ctx);
+const source=fs.readFileSync('server.js','utf8'),ctx={marketRules:require('./settlement-markets')};vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('function norm('),source.indexOf('let settlementRunning=')),ctx);
 const event=(type_id,team,minute,game_status)=>({type_id:String(type_id),team:String(team),minute,game_status:String(game_status)});
 test('Fitore / Fitore refunds draws at factor 1 and settles only the chosen winner',()=>{
@@ -43,7 +43,7 @@ test('first-half markets settle at the confirmed interval while full-match and s
 // First-half added time (48) occurs before a second-half event at 46.
 const timeline=[event(1,1,'48:00',1),event(2,1,'48:00',1),event(5,0,'1-0',2),event(1,2,'46:00',3),event(2,2,'46:00',3),event(1,2,'65:00',3),event(2,2,'80:00',3),event(6,0,'1-2',255)];
 function result(id,market,selection,special_value,events=timeline){
-  return ctx.evaluateSelection({market_id:String(id),market,selection,special_value,odd:2},ctx.buildStats(events,{home:1,away:2}),{finished:true,score:{home:1,away:2}},events);
+  return ctx.evaluateSelection({market_id:String(id),market,selection,special_value,odd:2,placed_info:'{"score":"0-0"}'},ctx.buildStats(events,{home:1,away:2}),{finished:true,score:{home:1,away:2}},events);
 }
 test('real provider market names use the correct period, team, statistic and ordinal',()=>{
   const cases=[
@@ -85,7 +85,8 @@ test('missing periods, unsupported semantics, partial goals and invalid Asian li
   assert.equal(result(6576,'Rezultati Pjesa I','1',null,timeline.filter(e=>e.type_id!=='5')),null);
   assert.equal(result(6582,'Shenon golin e trete (skuadra)','2',null,timeline.filter(e=>e.minute!=='65:00')),null);
   assert.equal(result(6809,'Gol JoGol Pjesa 1 Live','1').status,'lost');
-  assert.equal(result(6665,'Handikap Aziatik','2 -0.25','-0.25'),null);
+  // The line belongs to the home team, so "2 -0.25" is the guest at +0.25: 1-2 wins.
+  assert.equal(result(6665,'Handikap Aziatik','2 -0.25','-0.25').status,'won');
   assert.equal(result(6711,'Lart/Poshtë Gola Aziatikë','Lart 2.13','2.13'),null);
   assert.equal(result(6575,'Rezultat Final','2',null,[...timeline,event(1,1,'110:00',4)]),null);
   assert.equal(result(6662,'Rezultati i Pjeses se Dyte','2',null,timeline.map(e=>e.type_id==='5'?{...e,minute:'3-0'}:e)),null);
@@ -93,12 +94,12 @@ test('missing periods, unsupported semantics, partial goals and invalid Asian li
 });
 test('all observed first-half market aliases preserve the first-half scope',()=>{
   const catalog=require('./artifacts/settlement-market-analysis.json');
-  const ambiguous=new Set(['6663','6595','6831','6832','6833']);
+  const ambiguous=new Set(['6595','6831','6832','6833']);
   for(const market of catalog.markets){
     const selection={market_id:market.id,market:market.name};
     if(ambiguous.has(market.id)){assert.equal(ctx.marketFamily(selection),'unknown');continue;}
     assert.notEqual(ctx.marketFamily(selection),'unknown',market.name);
-    if(/pjesa (?:1|i\b|pare)|pjesen e 1|pjesa1/.test(ctx.norm(market.name)))assert.equal(ctx.providerMarket(selection)?.period,'first',market.name);
+    if(market.id!=='6663'&&/pjesa (?:1|i\b|pare)|pjesen e 1|pjesa1/.test(ctx.norm(market.name)))assert.equal(ctx.providerMarket(selection)?.period,'first',market.name);
   }
 });
 

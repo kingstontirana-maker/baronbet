@@ -12,7 +12,8 @@ const apiMonitor=require('./api-monitor')();
 try{process.loadEnvFile(path.join(__dirname,'.env'));}catch(e){if(e.code!=='ENOENT')throw e;}
 
 const STARTED_AT = new Date().toISOString();
-const SETTLEMENT_VERSION = 'first-half-confirmed-v2';
+const SETTLEMENT_VERSION = 'market-names-v3';
+const marketRules = require('./settlement-markets');
 const PORT = Number(process.env.PORT || 3000);
 const BASE = process.env.VBET_BASE || 'https://euro07.bet';
 const LIVE_SOCKET_URL = process.env.LIVE_SOCKET_URL || 'https://xbet.socketi355.com:1440';
@@ -531,11 +532,17 @@ function providerMarket(sel){
   if(corner&&ordinals[corner[1]])return rule('nth_corner',{nth:ordinals[corner[1]]});
   return null;
 }
+// Statistics, teams and combinations that the goal rules below must never pick up by accident:
+// "Rezultat final me Korne" is not the final result. Their own rules are in settlement-markets.js.
+const NOT_PLAIN_GOALS=/korn|corner|karton|faull|offside|goditje|gjuajtje|rivenie|penall|lojtar|pritesi|udhetuesi|shtese|&| ose /;
+const PLAIN_LIVE_IDS=new Set(['6620','6789','6790','6791','6648','6654','6655','6656','6657','6660','6812','6813','6818','6819','6831','6832']);
 function marketFamily(sel){
+  if(marketRules.owns(sel))return 'named_rule';
   const provider=providerMarket(sel);if(provider)return provider.family;
   const id=String(sel.market_id||'');
   const m=norm(sel.market);
   const named=namedGoalMarket(m);if(named)return named.family;
+  if(NOT_PLAIN_GOALS.test(m)&&!PLAIN_LIVE_IDS.has(id))return 'unknown';
   if(/pjes|half|\bp[12]\b/.test(m)&&!['6662','6811','6818','6819'].includes(id))return 'unknown';
   if(id==='6840'||/^rezultat(?:i)? final\s*\/\s*gol\s*-\s*gol(?: live)?$/.test(m))return 'ft_btts';
   if(id==='6575'||m.includes('fulltime result')||m.includes('rezultat final'))return '1x2';
@@ -613,6 +620,12 @@ function secondHalfStats(stats){
   const first=stats.halfTimeScore||{home:0,away:0};
   return {home:stats.homeGoals-first.home,away:stats.awayGoals-first.away};
 }
+// The final score, or null when the match record and the timeline disagree.
+function finalScoreOf(timeline,game){
+  const ends=(timeline||[]).filter(e=>String(e.type_id)==='6'||norm(e.type)==='end of the match');
+  const timelineScore=ends.length?normalizeFinalScore(ends[ends.length-1]?.minute):null,feed=game?.score;
+  return {timelineScore,score:feed&&timelineScore?(feed.home===timelineScore.home&&feed.away===timelineScore.away?feed:null):timelineScore||feed||null};
+}
 function confirmedFirstHalf(timeline){
   const ends=(timeline||[]).filter(e=>(String(e.type_id)==='5'||norm(e.type)==='end of the first half')&&String(e.game_status)==='2');
   if(!ends.length)return null;
@@ -620,12 +633,18 @@ function confirmedFirstHalf(timeline){
   if(scores.some(s=>!s||s.home!==scores[0]?.home||s.away!==scores[0]?.away))return null;
   return scores[0];
 }
-function isFirstHalfSelection(sel){return (providerMarket(sel)||namedGoalMarket(sel.market))?.period==='first';}
+function isFirstHalfSelection(sel){if(marketRules.owns(sel))return marketRules.period(sel)==='first';return (providerMarket(sel)||namedGoalMarket(sel.market))?.period==='first';}
 function evaluateSelection(sel,stats,game,timeline){
   const family=marketFamily(sel), s=norm(sel.selection), odd=Number(sel.odd);
   if(!Number.isFinite(odd)||odd<=1)return null;
   if(sel.sport_id!=null&&String(sel.sport_id)!=='1')return null;
   if(game?.record?.sport_id!=null&&String(game.record.sport_id)!=='1')return null;
+  if(marketRules.owns(sel)){
+    const done=finalishTimeline(timeline,game);
+    return marketRules.evaluate(sel,{timeline,score:done?finalScoreOf(timeline,game)?.score||null:null,half:confirmedFirstHalf(timeline)});
+  }
+  // No corner in the whole match means the provider did not follow corners there.
+  if(['corners_total','nth_corner','last_corner','race_corners'].includes(family)&&!(timeline||[]).some(e=>String(e.type_id)==='2'))return null;
   if(isFirstHalfSelection(sel)){
     const half=confirmedFirstHalf(timeline);if(!half)return null;
     timeline=timeline.filter(e=>['1','2'].includes(String(e.game_status)));
@@ -750,7 +769,8 @@ function evaluateSelection(sel,stats,game,timeline){
   }
   if(family==='asian_handicap'){
     const team=teamOf(sel.selection);if(!team)return null;let line=parseLine(sel.special_value);if(line===null)line=parseLine(sel.selection);if(line===null)return null;
-    if(team==='away'&&providerMarket(sel)&&line!==0)return null;
+    // The provider prints the home team's line on both options: "2 -0.5" is the guest at +0.5.
+    if(team==='away'&&providerMarket(sel))line=-line;
     const diff=team==='home'?stats.homeGoals-stats.awayGoals:stats.awayGoals-stats.homeGoals;
     const parts=asianLineParts(line);if(!parts)return null;const evalOne=ln=>{const d=diff+ln;return d>0?'won':d<0?'lost':'void'};const a=evalOne(parts[0]),b=evalOne(parts[1]);
     if(a==='won'&&b==='won')return {status:'won',factor:odd};if(a==='lost'&&b==='lost')return {status:'lost',factor:0};if(a==='void'&&b==='void')return {status:'void',factor:1};if((a==='won'&&b==='void')||(a==='void'&&b==='won'))return {status:'half_won',factor:(odd+1)/2};if((a==='lost'&&b==='void')||(a==='void'&&b==='lost'))return {status:'half_lost',factor:0.5};return null;
@@ -758,6 +778,19 @@ function evaluateSelection(sel,stats,game,timeline){
   // These two markets depend on extra-time / shootout outcome data which the supplied football timeline does not encode.
   if(family==='extra_time_winner'||family==='penalty_shootout_winner')return null;
   return null;
+}
+// What the provider's data says about one selection, whatever result it has now.
+async function selectionVerdict(sel){
+  const sport=get('SELECT api_id,sport_id FROM event_identities WHERE game_id=?',[String(sel.game_id)]);
+  if(![null,undefined,'','1'].includes(sport?.sport_id??sel.sport_id))return {finished:false,reason:'Sport pa zbardhje automatike'};
+  const apiId=String(sport?.api_id||sel.game_api_id||'');
+  if(!apiId)return {finished:false,reason:'Ndeshja nuk ka të dhëna te furnizuesi'};
+  const timeline=await fetchTimeline(apiId),half=confirmedFirstHalf(timeline),finished=finalishTimeline(timeline,null);
+  if(!Array.isArray(timeline)||!timeline.length)return {finished:false,reason:'Ndeshja nuk ka të dhëna te furnizuesi'};
+  const final=finished?finalScoreOf(timeline,null).score:null,score=isFirstHalfSelection(sel)?half:final;
+  const outcome=score?evaluateSelection(sel,buildStats(timeline,score),null,timeline):null;
+  const reason=marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë':marketFamily(sel)==='unknown'?'Market pa rregull':/lojtar/i.test(sel.market)?'Lojtari nuk është te golashënuesit: kontrollo nëse ka luajtur':marketRules.isLiveHandicap(sel)?'Rezultati në momentin e bastit nuk është ruajtur':'Të dhënat nuk e provojnë rezultatin';
+  return {finished,score:final,half,outcome,reason};
 }
 let settlementRunning=false,settlementCursor=0;
 async function settleAcceptedBets(){
@@ -790,15 +823,13 @@ async function settleSelectionBatch(){
         const timeline=await fetchTimeline(apiId);
         const halfScore=isFirstHalfSelection(sel)?confirmedFirstHalf(timeline):null;
         if(!halfScore&&!finalishTimeline(timeline,game)){if(!apiId)reportAnomaly('identity:'+sel.id,'missing_timeline_identity','Mungon identiteti i timeline-it',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id});evaluated.push(null);continue;}
-        const endEvents=(timeline||[]).filter(e=>String(e.type_id)==='6'||norm(e.type)==='end of the match');
-        const timelineScore=endEvents.length?normalizeFinalScore(endEvents[endEvents.length-1]?.minute):null;
-        const score=halfScore||(game?.score&&timelineScore ? (game.score.home===timelineScore.home&&game.score.away===timelineScore.away?game.score:null) : (timelineScore||game?.score));
+        const {timelineScore,score:finalScore}=finalScoreOf(timeline,game),score=halfScore||finalScore;
         if(!score){reportAnomaly('score:'+sel.id,'invalid_final_score','Rezultat final i munguar ose kontradiktor',{betId:Number(row.id),gameId:sel.game_id,feedScore:game?.score,timelineScore});evaluated.push(null);continue;}
         const stats=buildStats(timeline,score);
         const latest=get('SELECT * FROM bet_selections WHERE id=?',[sel.id]);
         if(latest?.manual_result){evaluated.push(null);continue;}
         const outcome=evaluateSelection(sel,stats,game,timeline);
-        if(!outcome){reportAnomaly('selection:'+sel.id,'settlement_unresolved','Market që nuk mund të zbardhet',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,marketId:sel.market_id,market:sel.market,selection:sel.selection,family:marketFamily(sel),reason:marketFamily(sel)==='unknown'?'Market pa rregull zbardhjeje':'Të dhëna ose semantikë të pamjaftueshme',score});evaluated.push(null);continue;}
+        if(!outcome){reportAnomaly('selection:'+sel.id,'settlement_unresolved','Market që nuk mund të zbardhet',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,marketId:sel.market_id,market:sel.market,selection:sel.selection,family:marketFamily(sel),reason:marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë: zbardhet me dorë':marketFamily(sel)==='unknown'?'Market pa rregull zbardhjeje':'Të dhënat e ndeshjes nuk e provojnë rezultatin',score});evaluated.push(null);continue;}
         tx(()=>{
           run("UPDATE bet_selections SET result_status=? WHERE id=? AND result_status='pending' AND EXISTS (SELECT 1 FROM bets WHERE bets.id=bet_selections.bet_id AND bets.status IN ('accepted','lost'))",[outcome.status,sel.id]);
           if(!Number(get('SELECT changes() n').n))return;
@@ -934,6 +965,7 @@ async function start(){
   setInterval(()=>{try{platformRules.expirePending(t=>notifyUser(t.userId,'ticket-rejected',{betId:t.betId,reason:t.reason?'market-closed':'timeout'}),s=>competitions.closedReason(s));}catch(e){console.error('Pending ticket sweep:',e.message);}},30000).unref();
   access.mount(app);
   const selectionStatus=require('./selection-status')({all,get,run,tx,now,money});
+  require('./settlement-check')({all,verdict:selectionVerdict}).mount(app,centerAuth);
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));
   const ticketAcceptance=require('./ticket-acceptance').createAcceptance({run,get,all,tx,now,money});
   // Live safety delay: a qualifying live ticket is accepted only if, after the delay, every
@@ -1197,9 +1229,10 @@ async function start(){
   app.post('/api/operator/tickets/:id/settle',operatorAuth,(req,res)=>{const status=req.body.status==='won'?'won':req.body.status==='lost'?'lost':null;if(!status)return jsonError(res,400,'Invalid settlement status.');try{const out=tx(()=>{const b=get('SELECT * FROM bets WHERE id=?',[Number(req.params.id)]);if(!b)throw Error('Ticket not found.');if(b.status!=='accepted'&&!(req.user.role==='center'&&['won','lost'].includes(b.status)))throw Error('Only accepted tickets can be settled; final status corrections require Center.');const u=get('SELECT id,balance FROM users WHERE id=?',[b.user_id]);
       // "Won" settles the still-pending legs as won but keeps void / half results already decided.
       const legs=all('SELECT odd,result_status FROM bet_selections WHERE bet_id=?',[b.id]);
-      if(status==='won'&&legs.some(s=>['lost','cancelled'].includes(s.result_status)))throw Error('Bileta ka përzgjedhje të humbur. Korrigjoni fillimisht rezultatin e përzgjedhjes.');
+      if(status==='won'&&!b.system_size&&legs.some(s=>['lost','cancelled'].includes(s.result_status)))throw Error('Bileta ka përzgjedhje të humbur. Korrigjoni fillimisht rezultatin e përzgjedhjes.');
       const legFactor=s=>{const st=s.result_status==='pending'?'won':s.result_status,odd=Number(s.odd);return st==='won'?odd:st==='void'?1:st==='half_won'?(odd+1)/2:st==='half_lost'?0.5:0;};
-      const payout=status==='won'?money(Number(b.stake)*money(legs.reduce((n,s)=>n*legFactor(s),1))):0;const adjustment=money(payout-Number(b.payout||0));const balance=money(Number(u.balance)+adjustment);run('UPDATE bets SET status=?,payout=?,settled_at=? WHERE id=?',[status,payout,now(),b.id]);if(status==='won')run("UPDATE bet_selections SET result_status='won' WHERE bet_id=? AND result_status='pending'",[b.id]);if(adjustment!==0){run('UPDATE users SET balance=? WHERE id=?',[balance,u.id]);run('INSERT INTO wallet_transactions(user_id,type,amount,balance_after,bet_id,note) VALUES(?,?,?,?,?,?)',[u.id,adjustment>0?'payout':'adjustment',adjustment,balance,b.id,b.status==='accepted'?'Winning ticket payout':'Center settlement correction'])}run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[req.user.id,'ticket_settled','bet',b.id,JSON.stringify({previousStatus:b.status,previousPayout:Number(b.payout||0),status,payout,adjustment})]);return{payout,balance}});res.json({ok:true,status,...out})}catch(e){jsonError(res,400,e.message)}});
+      // A system pays its winning lines, so lost legs are allowed as long as one line wins.
+      const payout=status!=='won'?0:b.system_size?systemBets.settle(legs.map(s=>({status:s.result_status==='pending'?'won':s.result_status,factor:legFactor(s)})),Number(b.system_size),Number(b.stake)).payout:money(Number(b.stake)*money(legs.reduce((n,s)=>n*legFactor(s),1)));if(status==='won'&&!payout)throw Error('Sistemi nuk ka asnjë kombinim fitues.');const adjustment=money(payout-Number(b.payout||0));const balance=money(Number(u.balance)+adjustment);run('UPDATE bets SET status=?,payout=?,settled_at=? WHERE id=?',[status,payout,now(),b.id]);if(status==='won')run("UPDATE bet_selections SET result_status='won' WHERE bet_id=? AND result_status='pending'",[b.id]);if(adjustment!==0){run('UPDATE users SET balance=? WHERE id=?',[balance,u.id]);run('INSERT INTO wallet_transactions(user_id,type,amount,balance_after,bet_id,note) VALUES(?,?,?,?,?,?)',[u.id,adjustment>0?'payout':'adjustment',adjustment,balance,b.id,b.status==='accepted'?'Winning ticket payout':'Center settlement correction'])}run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[req.user.id,'ticket_settled','bet',b.id,JSON.stringify({previousStatus:b.status,previousPayout:Number(b.payout||0),status,payout,adjustment})]);return{payout,balance}});res.json({ok:true,status,...out})}catch(e){jsonError(res,400,e.message)}});
   app.post('/api/admin/bets/:id/settle',centerAuth,(req,res)=>{req.body.status=req.body.status==='void'?'cancelled':req.body.status;const old=req.headers.authorization; // keep backward-compatible admin settlement through operator endpoint logic
     req.url='/api/operator/tickets/'+req.params.id+'/settle'; if(req.body.status==='cancelled')return res.redirect(307,req.url); return res.redirect(307,req.url); });
   // API requests must never fall through to Express's HTML 404/error pages.

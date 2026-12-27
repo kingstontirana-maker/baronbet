@@ -3,7 +3,7 @@ const src=fs.readFileSync(__dirname+'/server.js','utf8');
 const a=src.indexOf('function norm('), b=src.indexOf('async function settleAcceptedBets()',a);
 if(a<0||b<0) throw new Error('Settlement section not found');
 const code=src.slice(a,b)+'\nthis.api={norm,num,normalizeFinalScore,buildStats,evaluateSelection,finalishTimeline};';
-const ctx={console,Date,Math,Number,String,Array,Object,Map,JSON};vm.createContext(ctx);vm.runInContext(code,ctx);
+const ctx={marketRules:require('./settlement-markets'),console,Date,Math,Number,String,Array,Object,Map,JSON};vm.createContext(ctx);vm.runInContext(code,ctx);
 const {buildStats,evaluateSelection}=ctx.api;
 function ev(type,team,minute,type_id){return {type,team:String(team),minute, type_id:String(type_id),game_status:type_id==='6'?'255':'3'};}
 function game(score='2-2'){return {finished:true,score:ctx.normalizeFinalScore(score)};}
@@ -24,8 +24,8 @@ test({market_id:'6648',market:'Godet kornen e trembedhjete',selection:'1',odd:3}
 test({market_id:'6660',market:'Godet kornen e fundit',selection:'1',odd:2},finished,'2-2',{status:'won',factor:2});
 test({market_id:'6657',market:'Gara e Korneve',selection:'X 3',special_value:'3',odd:2},finished,'2-2',{status:'won',factor:2});
 const asian=[ev('Goal',2,'10:00','1'),ev('Goal',1,'20:00','1'),{type:'End of the match',type_id:'6',team:'0',minute:'1-1',game_status:'255'}];
-test({market_id:'6665',market:'Handikap Aziatik',selection:'1 -0.25',special_value:'-0.25',odd:2},asian,'1-1',{status:'half_lost',factor:0.5});
-test({market_id:'6677',market:'Handikap Aziatik',selection:'1 +0.25',special_value:'+0.25',odd:2},asian,'1-1',{status:'half_won',factor:1.5});
+test({market_id:'6665',market:'Handikap Aziatik',selection:'1 -0.25',special_value:'-0.25',placed_info:'{"score":"0-0"}',odd:2},asian,'1-1',{status:'half_lost',factor:0.5});
+test({market_id:'6677',market:'Handikap Aziatik',selection:'1 +0.25',special_value:'+0.25',placed_info:'{"score":"0-0"}',odd:2},asian,'1-1',{status:'half_won',factor:1.5});
 const asianTotal=[ev('Goal',1,'10:00','1'),ev('Goal',2,'20:00','1'),{type:'End of the match',type_id:'6',team:'0',minute:'1-1',game_status:'255'}];
 test({market_id:'6711',market:'Lart/Poshte Gola Aziatike',selection:'Lart 1.75',special_value:'1.75',odd:2},asianTotal,'1-1',{status:'half_won',factor:1.5});
 const sh=[ev('Goal',1,'20:00','1'),{type:'End of the first half',type_id:'5',team:'0',minute:'1-0',game_status:'2'},ev('Goal',2,'70:00','1'),{type:'End of the match',type_id:'6',team:'0',minute:'1-1',game_status:'255'}];

@@ -37,7 +37,7 @@ test('status controls are icon-only and unavailable outside authorized staff rol
 test('automatic settlement preserves a manually pending selection',async()=>{
  const f=await fixture();f.service.update(1,11,'pending',{id:9});f.service.update(1,12,'won',{id:9});
  const fs=require('fs'),vm=require('vm'),source=fs.readFileSync('server.js','utf8');
- const ctx={...f,console};vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('function norm('),source.indexOf('// ---- Euro07 real-time live feed ----')),ctx);
+ const ctx={marketRules:require('./settlement-markets'),...f,console};vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('function norm('),source.indexOf('// ---- Euro07 real-time live feed ----')),ctx);
  ctx.fetchFinalGame=async()=>{throw Error('Manual results must skip provider evaluation');};
  await ctx.settleAcceptedBets();assert.equal(f.get('SELECT status FROM bets').status,'accepted');assert.equal(f.get('SELECT balance FROM users').balance,90);
 });

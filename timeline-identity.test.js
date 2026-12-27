@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 async function fixture(){
  const SQL=await require('sql.js')(),db=new SQL.Database();
  db.run("CREATE TABLE event_identities(game_id TEXT PRIMARY KEY,api_id TEXT,sport_id TEXT);CREATE TABLE bet_selections(game_id TEXT,game_api_id TEXT);INSERT INTO bet_selections VALUES('3036903',''),('540300605','')");
- const ctx={console,saveDb(){},run:(sql,args=[])=>db.run(sql,args),get:(sql,args=[])=>{const q=db.prepare(sql);q.bind(args);const row=q.step()?q.getAsObject():null;q.free();return row;}};
+ const ctx={marketRules:require('./settlement-markets'),console,saveDb(){},run:(sql,args=[])=>db.run(sql,args),get:(sql,args=[])=>{const q=db.prepare(sql);q.bind(args);const row=q.step()?q.getAsObject():null;q.free();return row;}};
  const source=fs.readFileSync('server.js','utf8');vm.createContext(ctx);
  vm.runInContext(source.slice(source.indexOf('function rememberEventIdentities('),source.indexOf('async function feedGames(')),ctx);
  vm.runInContext(source.slice(source.indexOf('function norm('),source.indexOf('function eventTimeSeconds(')),ctx);

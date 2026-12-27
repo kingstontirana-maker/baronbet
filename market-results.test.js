@@ -26,7 +26,7 @@ test('lost tickets keep resolving their remaining markets without another payout
   run("CREATE TABLE event_identities(game_id TEXT,api_id TEXT,sport_id TEXT);CREATE TABLE bets(id INTEGER,status TEXT,user_id INTEGER,stake REAL,payout REAL,settled_at TEXT,system_size INTEGER);CREATE TABLE bet_selections(id INTEGER,bet_id INTEGER,game_id TEXT,market TEXT,selection TEXT,odd REAL,result_status TEXT,game_api_id TEXT);CREATE TABLE users(id INTEGER,balance REAL,reserved_balance REAL);CREATE TABLE audit_log(actor_id INTEGER,action TEXT,target_type TEXT,target_id INTEGER,details TEXT);CREATE TABLE wallet_transactions(user_id INTEGER,type TEXT,amount REAL,balance_after REAL,bet_id INTEGER,note TEXT)");
   run("INSERT INTO users VALUES(1,100,30);INSERT INTO bets VALUES(1,'accepted',1,10,0,NULL,NULL);INSERT INTO bet_selections VALUES(1,1,'one','Fulltime Result','2',2,'pending','one'),(2,1,'two','Fulltime Result','1',2,'pending','two')");
   const source=fs.readFileSync('server.js','utf8');
-  const ctx={console,systemBets:require('./system-bets'),all,get,run,tx:fn=>fn(),money:n=>Math.round(n*100)/100,now:()=>new Date().toISOString(),setInterval,clearInterval};vm.createContext(ctx);
+  const ctx={marketRules:require('./settlement-markets'),console,systemBets:require('./system-bets'),all,get,run,tx:fn=>fn(),money:n=>Math.round(n*100)/100,now:()=>new Date().toISOString(),setInterval,clearInterval};vm.createContext(ctx);
   vm.runInContext(source.slice(source.indexOf('function norm('),source.indexOf('// ---- Euro07 real-time live feed ----')),ctx);
   let secondFinished=false;
   ctx.fetchFinalGame=async id=>({finished:id==='one'||secondFinished,score:{home:2,away:0}});
@@ -72,7 +72,7 @@ test('settlement advances past 100 unresolved tickets and prevents overlapping w
   const source=fs.readFileSync('server.js','utf8');
   const visited=[];let release;
   const gate=new Promise(resolve=>{release=resolve;});
-  const ctx={console,setInterval,clearInterval,get:()=>null,
+  const ctx={marketRules:require('./settlement-markets'),console,setInterval,clearInterval,get:()=>null,
     all:(sql,params)=>sql.startsWith('SELECT b.id')?Array.from({length:101},(_,i)=>({id:i+1,status:'accepted'})).filter(b=>b.id>params[0]).slice(0,100):[{game_id:String(params[0]),result_status:'pending'}]
   };
   vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('function norm('),source.indexOf('// ---- Euro07 real-time live feed ----')),ctx);
