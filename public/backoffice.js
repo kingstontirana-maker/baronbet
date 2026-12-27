@@ -100,7 +100,7 @@ function accountColumns(){return [['LLOGARIA',accountLink],['ROLI',u=>`<span cla
 function betColumns(){return [['BILETA',b=>`<a href="#/ticket/${b.id}"><strong>${esc(b.ticket_code||'T-'+b.id)}</strong></a><span class="subline">${esc(date(b.created_at))}</span>`],['LOJTARI',b=>esc(b.username||'#'+b.user_id)],['SHUMA',b=>money(b.stake)],['KOEFICIENTI',b=>Number(b.total_odds||0).toFixed(2)],['FITIMI I MUNDSHËM',b=>`<strong>${money(b.potential_win)}</strong>`],['STATUSI',b=>badge(b.status)],['',b=>`<a class="table-action" href="#/ticket/${b.id}">Hap ${icon('arrow')}</a>`]];}
 const transactionColumns=[['ID / DATA',r=>`<strong>#${r.id}</strong><span class="subline">${esc(date(r.created_at))}</span>`],['LLOGARIA',r=>esc(r.username||'#'+r.user_id)],['LLOJI',r=>`<span class="role-badge">${esc(r.type)}</span>`],['SHUMA',r=>`<strong class="${r.amount>=0?'positive':'negative'}">${r.amount>0?'+':''}${money(r.amount)}</strong>`],['PARA',r=>money(r.balance_before)],['PAS',r=>money(r.balance_after)],['REFERENCA',r=>esc(r.reference||'—')]];
 function navigation(){let group='';$('navigation').innerHTML=modules.filter(allowed).filter(m=>me.role!=='operator'||['ticket-accept','configuration','bets','security'].includes(m.key)).filter(m=>me.role!=='center'||!['partners','operators','accounts','network'].includes(m.key)).map(m=>{const heading=me.role!=='center'&&m.group&&m.group!==group?`<div class="nav-group">${esc(m.group)}</div>`:'';if(m.group)group=m.group;return heading+`<a class="nav-item" href="#/${m.key}" data-nav="${m.key}">${icon(m.icon)}<span>${m.nav}</span>${m.key==='bets'?'<span class="nav-count" id="pendingBadge" hidden></span>':''}</a>`;}).join('');$('search').hidden=me.role==='operator'||!can('users.view');}
-function heading(title,description,eyebrow='CONTROL CENTER',actions=''){$('title').textContent=title;$('description').textContent=description;$('eyebrow').textContent=eyebrow;$('breadcrumb').textContent=title;$('pageActions').innerHTML=actions;document.title=title+' · EURO97';}
+function heading(title,description,eyebrow='CONTROL CENTER',actions=''){$('title').textContent=title;$('description').textContent=description;$('eyebrow').textContent=eyebrow;$('breadcrumb').textContent=title;$('pageActions').innerHTML=actions;document.title=title+' · Monarc';}
 
 async function dashboardPage(ctx,reports=false){
   const [d,bets]=await Promise.all([ctx.get('/api/'+(reports?'reports':'dashboard')+dateRange()),!reports&&can('bets.view')?ctx.get('/api/admin/bets?status=pending'):Promise.resolve({bets:[]})]);if(!ctx.valid())return;
@@ -468,7 +468,7 @@ async function operatorAcceptPage(ctx){
     if(el.dataset.recent){if(el.dataset.recent==='type'){recentType=el.value;drawRecent();}else{recentStatus=el.value;loadRecent().catch(error=>{if(ctx.valid())say(error.message,true);});}return;}
     if(!el.dataset.field)return;byId(el.dataset.panelId)[el.dataset.field]=el.value;save();draw();
   });
-  drawPanels();void loop();
+  sidebarState($('mobileToggle').getAttribute('aria-expanded')==='true');drawPanels();void loop();
 }
 async function betsPage(ctx,query){
   const selected=query.get('status')||'',data=await ctx.get('/api/admin/bets'+(selected?'?status='+encodeURIComponent(selected):''));if(!ctx.valid())return;
@@ -718,7 +718,6 @@ async function searchPage(ctx,query){const q=query.get('q')||'';heading('Rezulta
 
 async function renderRoute(){
   $('content').onclick=null;operatorDesk=null;
-  document.body.classList.toggle('operator-workspace',me?.role==='operator');
   if(me?.role==='operator'){
     document.querySelector('.sidebar .brand').href='#/ticket-accept';
     $('workspaceLabel').textContent='Ticket desk';
@@ -759,15 +758,23 @@ async function renderRoute(){
     if(key==='security')return await securityPage(ctx,parts[1]||'password');
   }catch(error){if(error.name==='AbortError'||!ctx.valid())return;ctx.commit(empty('Faqja nuk u ngarkua',error.message)+`<div style="text-align:center">${sessionToken?button('Provo përsëri','refresh','','refresh'):'<a class="button primary" href="/">Kthehu te login</a>'}</div>`);notice(error.message,true);}
 }
-function closeMobile(){$('sidebar').classList.remove('open');$('mobileShade').classList.remove('visible');$('mobileToggle').setAttribute('aria-expanded','false');}
-$('mobileToggle').onclick=()=>{const open=$('sidebar').classList.toggle('open');$('mobileShade').classList.toggle('visible',open);$('mobileToggle').setAttribute('aria-expanded',String(open));};$('mobileShade').onclick=closeMobile;
+// The operator opens and closes the docked sidebar; the choice is kept on this device.
+const dockedSidebar=()=>me?.role==='operator'&&matchMedia('(min-width:901px)').matches;
+function sidebarState(open){$('mobileToggle').setAttribute('aria-expanded',String(open));const label=open?'Mbyll menunë':'Hap menunë';for(const b of [$('mobileToggle'),document.querySelector('[data-desk="menu"]')])if(b){b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-expanded',String(open));}}
+function startOperatorSidebar(){
+  let saved=null;try{saved=localStorage.getItem('operator-sidebar');}catch{}
+  document.body.classList.add('operator-workspace');document.body.classList.toggle('nav-closed',saved?saved==='closed':innerWidth<1200);
+  matchMedia('(min-width:901px)').addEventListener('change',closeMobile);
+}
+function closeMobile(){$('sidebar').classList.remove('open');$('mobileShade').classList.remove('visible');sidebarState(dockedSidebar()&&!document.body.classList.contains('nav-closed'));}
+$('mobileToggle').onclick=()=>{if(dockedSidebar()){const closed=document.body.classList.toggle('nav-closed');try{localStorage.setItem('operator-sidebar',closed?'closed':'open');}catch{}sidebarState(!closed);return;}const open=$('sidebar').classList.toggle('open');$('mobileShade').classList.toggle('visible',open);sidebarState(open);};$('mobileShade').onclick=closeMobile;
 $('dialogClose').onclick=()=>$('dialog').close();
 document.addEventListener('click',e=>{if(e.target.closest('[data-close-dialog]'))$('dialog').close();if(e.target.closest('[data-action="refresh"]'))renderRoute();});
 $('search').onsubmit=e=>{e.preventDefault();const q=new FormData(e.currentTarget).get('q').trim();if(q)location.hash='/search?q='+encodeURIComponent(q);};
 $('logout').innerHTML=icon('logout');$('logout').onclick=async()=>{try{await api('/api/auth/logout','POST',{});}catch{}finally{sessionStorage.removeItem('sportsbook_token');location.replace('/');}};
 window.addEventListener('hashchange',renderRoute);
 window.addEventListener('storage',e=>{if(e.key==='sportsbook_token'&&e.newValue!==sessionToken)location.reload();});
-(async()=>{try{const d=await api('/api/access/me');me=d.user;document.body.classList.toggle('center-workspace',me.role==='center');permissions=new Set(d.permissions);if(me.role==='user'){location.replace('/');return;}document.title='EURO97 · '+labels[me.role];$('identity').textContent=me.username;$('roleLabel').textContent=labels[me.role]+(me.role==='center'?' · Superadmin':'');$('avatar').textContent=$('topAvatar').textContent=me.username.slice(0,2).toUpperCase();$('workspaceLabel').textContent=me.role==='center'?'Qendra e administrimit':'Rrjeti · '+labels[me.role];document.body.style.visibility='visible';navigation();if(me.role==='center')startPlatformAlerts();$('connection').classList.add('online');$('connection').querySelector('span').textContent='Platforma aktive';await renderRoute();}catch(error){sessionStorage.removeItem('sportsbook_token');location.replace('/');heading('Hyr në llogarinë tënde','Përdor llogarinë e stafit për të hyrë në panel.','EURO97');$('content').innerHTML=empty('Kërkohet identifikimi',error.message)+'<div style="text-align:center"><a class="button primary" href="/">Shko te login</a></div>';}})();
+(async()=>{try{const d=await api('/api/access/me');me=d.user;document.body.classList.toggle('center-workspace',['center','operator'].includes(me.role));permissions=new Set(d.permissions);if(me.role==='user'){location.replace('/');return;}document.title='Monarc · '+labels[me.role];$('identity').textContent=me.username;$('roleLabel').textContent=labels[me.role]+(me.role==='center'?' · Superadmin':'');$('avatar').textContent=$('topAvatar').textContent=me.username.slice(0,2).toUpperCase();$('workspaceLabel').textContent=me.role==='center'?'Qendra e administrimit':'Rrjeti · '+labels[me.role];if(me.role==='operator')startOperatorSidebar();document.body.style.visibility='visible';navigation();if(me.role==='center')startPlatformAlerts();$('connection').classList.add('online');$('connection').querySelector('span').textContent='Platforma aktive';await renderRoute();}catch(error){sessionStorage.removeItem('sportsbook_token');location.replace('/');heading('Hyr në llogarinë tënde','Përdor llogarinë e stafit për të hyrë në panel.','Monarc');$('content').innerHTML=empty('Kërkohet identifikimi',error.message)+'<div style="text-align:center"><a class="button primary" href="/">Shko te login</a></div>';}})();
 
 
 // Automatic acceptance: a switch and four caps per type, one daily cap per player and a

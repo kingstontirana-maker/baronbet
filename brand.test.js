@@ -24,8 +24,8 @@ test('BRAND=escobet serves the EscoBet name and logos from the same code',async 
   assert.doesNotMatch(page.text,/Baronbet|BARONBET|Monarc|MONARC/,'no other brand is named');
   assert.match(page.csp,/default-src 'self'/,'security headers still apply');
  }
- const office=await get('/backoffice.html');assert.match(office.text,/EscoBet/);assert.doesNotMatch(office.text,/EURO97/);
- const script=await get('/backoffice.js');assert.match(script.type,/javascript/);assert.match(script.text,/document\.title='EscoBet · '/);
+ const office=await get('/backoffice.html');assert.match(office.text,/EscoBet/);assert.doesNotMatch(office.text,/EURO97|Monarc|MONARC|>MON</);
+ const script=await get('/backoffice.js');assert.match(script.type,/javascript/);assert.match(script.text,/document\.title='EscoBet · '/);assert.doesNotMatch(script.text,/EURO97|Monarc/);
  for(const logo of ['/assets/brand/baronbet.png','/assets/brand/bb.png']){
   const image=await get(logo);assert.equal(image.status,200);assert.match(image.type,logo.endsWith('bb.png')?/image\/webp/:/image\/png/);assert.ok(image.text.length>1000,'EscoBet logo served for '+logo);
  }

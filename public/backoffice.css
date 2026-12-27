@@ -118,3 +118,4 @@ body.competition-fullscreen .sb-model .sb-table th.sb-search-head{background:#ff
 .rule-option{font-weight:700;overflow-wrap:anywhere}.rule-case{padding:3px 0 3px 10px;border-left:3px solid #d8a83c;margin-bottom:5px}.rule-case b{font-weight:700}.rule-case.won,.rule-case.half_won{border-color:#1d9a6c}.rule-case.won b,.rule-case.half_won b{color:#0f7a53}.rule-case.lost,.rule-case.half_lost{border-color:#d9534f}.rule-case.lost b,.rule-case.half_lost b{color:#b73531}
 .rule-scores{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rule-scores i{font-style:normal;font-size:12px;padding:1px 7px;border-radius:6px;background:#eef3f1;color:#3c5349}.rule-detail{padding:4px 2px 12px;line-height:1.5}#ruleOption{width:100%;margin:8px 0}
 @media(max-width:700px){#ruleOptions section{grid-template-columns:1fr;gap:6px}.rule-eye{min-height:40px}}
+.brand-symbol{font-size:16px;letter-spacing:-.5px}

@@ -8,13 +8,13 @@ const fs=require('fs'),path=require('path');
 const BRANDS={
   // Shown to players as Monarc; the key and the file paths keep the first name.
   // siteTheme: the player stylesheet in black and gold, followed by this file.
-  baronbet:{name:'Monarc',console:'EURO97',siteTheme:'assets/brand/baronbet/theme.css'},
-  escobet:{name:'EscoBet',console:'EscoBet',hue:216,mark:{symbol:'EB',text:'ESCO',accent:'BET'},
+  baronbet:{name:'Monarc',siteTheme:'assets/brand/baronbet/theme.css'},
+  escobet:{name:'EscoBet',hue:216,mark:{symbol:'EB',text:'ESCO',accent:'BET'},
     // The player header crops the Baronbet wordmark with fixed offsets; this one is already tight.
     siteCss:'.brand-wordmark{width:230px;height:48px}.brand-wordmark img{position:static;left:auto;top:auto;width:100%;height:100%;object-fit:contain;object-position:left center}'}
 };
-// The backoffice sidebar draws the default brand as "97" in a badge and "EURO" + accent "97".
-const CONSOLE_MARK='<span class="brand-symbol">97<span>●</span></span><span>EURO<span class="brand-number">97</span>';
+// The backoffice sidebar draws the default brand as "MC" in a badge and "MON" + accent "ARC".
+const CONSOLE_MARK='<span class="brand-symbol">MC<span>●</span></span><span>MON<span class="brand-number">ARC</span>';
 const SITE_CSS='euro07.bet/vbet/user/build/main.css';
 // The pages and stylesheets reference the default brand's logo files by these paths.
 const LOGOS={'/assets/brand/baronbet.png':'wordmark','/assets/brand/bb.png':'monogram'};
@@ -94,7 +94,7 @@ function createBrand(key,publicDir){
     return cache.get(file);
   }
   const mark=brand.mark?`<span class="brand-symbol">${brand.mark.symbol}<span>●</span></span><span>${brand.mark.text}<span class="brand-number">${brand.mark.accent}</span>`:CONSOLE_MARK;
-  const rename=text=>text.replace(/<meta name="theme-color"[^>]*>/,'').split(CONSOLE_MARK).join(mark).replace(/Monarc/g,brand.name).replace(/MONARC/g,brand.name.toUpperCase()).replace(/EURO97/g,brand.console);
+  const rename=text=>text.replace(/<meta name="theme-color"[^>]*>/,'').split(CONSOLE_MARK).join(mark).replace(/Monarc/g,brand.name).replace(/MONARC/g,brand.name.toUpperCase());
   function middleware(req,res,next){
     if(req.method!=='GET'&&req.method!=='HEAD')return next();
     if(LOGOS[req.path]){const file=logoFile(LOGOS[req.path]);return file?res.sendFile(file):next();}
