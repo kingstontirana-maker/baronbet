@@ -304,9 +304,7 @@ module.exports = function accessControl({get, all, run, tx, now, hashPassword, v
       const fundTargets=hasPermission(req.user,'wallet.credit')?accounts.filter(u=>u.status==='active'&&(req.user.role==='center'||(u.businessParentId??u.parentId)===req.user.id&&children[req.user.role]?.includes(u.role))):[];
       const s=scope(req.user);res.json({profile:publicUser(get('SELECT * FROM users WHERE id=?',[req.user.id])),accounts,fundTargets,pendingTickets:hasPermission(req.user,'bets.view')?Number(get(`SELECT COUNT(*) n FROM bets WHERE ${s.sql} AND status='pending'`,s.params).n):0});
     }));
-    app.get('/api/admin/bets',...guard('bets.view',(req,res)=>{
-      const s=scope(req.user,'b.user_id');res.json({bets:all(`SELECT b.*,u.username FROM bets b JOIN users u ON u.id=b.user_id WHERE ${s.sql} AND (?='' OR b.status=?) ORDER BY b.id DESC LIMIT 500`,[...s.params,String(req.query.status||''),String(req.query.status||'')]).map(b=>({...b,selections:all('SELECT *,game_id AS gameId,home_team AS home,away_team AS away FROM bet_selections WHERE bet_id=?',[b.id])}))});
-    }));
+    require('./ticket-filters').mount(app,{all,get,guard,scope});
     app.get('/api/admin/bets/:id',...guard('bets.view',(req,res)=>{
       const bet=get('SELECT b.*,u.username FROM bets b JOIN users u ON u.id=b.user_id WHERE b.id=?',[Number(req.params.id)]);
       if(!bet||!inside(req.user,bet.user_id))fail('Resource outside your scope.');

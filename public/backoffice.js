@@ -470,23 +470,111 @@ async function operatorAcceptPage(ctx){
   });
   sidebarState($('mobileToggle').getAttribute('aria-expanded')==='true');drawPanels();void loop();
 }
+// ---- Filters above the tickets (Center, operator and the network) ----
+// They live in the address, so a reload or the way back from a ticket keeps them.
+const BET_SPORTS={1:'Futboll',2:'Basketboll',3:'Bejsboll',5:'Tenis',12:'Futboll Amerikan',18:'Ping Pong'};
+const BET_FILTERS=[
+  {key:'q',label:'Bileta ose lojtari',place:'Kodi, ID ose username'},
+  {key:'branch',label:'Dega',place:'Agjent, manager, partner…',list:'betBranches'},
+  {key:'kind',label:'Lloji',options:{prematch:'Prematch',live:'Live',mixed:'Live + Prematch'}},
+  {key:'form',label:'Forma',options:{single:'Single',multi:'Multi',system:'Sistem'}},
+  {key:'sport',label:'Sporti',options:{}},
+  {key:'decision',label:'Vendimi',options:{auto:'Pranuar automatikisht',operator:'Pranuar nga operatori',autorefused:'Refuzuar automatikisht',offer:'Me ofertë'}},
+  {key:'match',label:'Ndeshja ose liga',place:'Skuadra ose liga',list:'betLeagues'},
+  {key:'market',label:'Tregu ose zgjedhja',place:'p.sh. Rezultat Final',list:'betMarkets'},
+  {key:'stake',label:'Shuma (€)',range:true},
+  {key:'odds',label:'Koeficienti',range:true},
+  {key:'win',label:'Fitimi i mundshëm (€)',range:true},
+  {key:'legs',label:'Numri i ndeshjeve',range:true,whole:true}
+];
+const BET_PERIODS={'':'Gjithë periudha',today:'Sot',yesterday:'Dje',week:'Këtë javë',lastweek:'Javën e kaluar',month:'Këtë muaj',lastmonth:'Muajin e kaluar',custom:'Zgjidh datat'};
+const BET_SORTS={new:'Më të rejat',old:'Më të vjetrat',stake:'Shuma më e lartë',win:'Fitimi më i lartë',odds:'Koeficienti më i lartë'};
+const betKeys=f=>f.range?[f.key+'Min',f.key+'Max']:[f.key];
+// Start and end of a named period in the visitor's own time.
+function betPeriod(name,from,to,today=new Date()){
+  const start=new Date(today),end=new Date(today);start.setHours(0,0,0,0);end.setHours(23,59,59,999);
+  if(name==='custom')return {from:from?new Date(from+'T00:00:00').toISOString():'',to:to?new Date(to+'T23:59:59.999').toISOString():''};
+  if(name==='yesterday'){start.setDate(start.getDate()-1);end.setDate(end.getDate()-1);}
+  else if(name==='week'||name==='lastweek'){start.setDate(start.getDate()-(start.getDay()+6)%7);if(name==='lastweek'){end.setTime(start.getTime()-1);start.setDate(start.getDate()-7);}}
+  else if(name==='month'||name==='lastmonth'){start.setDate(1);if(name==='lastmonth'){end.setTime(start.getTime()-1);start.setMonth(start.getMonth()-1);}}
+  else if(name!=='today')return {from:'',to:''};
+  return {from:start.toISOString(),to:end.toISOString()};
+}
+// The filters in use, as removable chips.
+function betChips(state,sports={}){
+  const chips=BET_FILTERS.filter(f=>betKeys(f).some(k=>state[k])).map(f=>{const [a,b]=betKeys(f).map(k=>state[k]);
+    return {key:f.key,text:f.label.replace(' (€)','')+': '+(f.range?(a&&b?a+' – '+b:a?'nga '+a:'deri '+b)+(f.label.includes('€')?' €':''):f.key==='sport'?sports[a]||'Sporti '+a:f.options?f.options[a]||a:a)};});
+  if(state.period)chips.unshift({key:'period',text:(state.dateBy==='settled'?'Zbardhur: ':'Vendosur: ')+(state.period==='custom'?[state.from||'…',state.to||'…'].join(' – '):BET_PERIODS[state.period])});
+  return chips;
+}
 async function betsPage(ctx,query){
-  const selected=query.get('status')||'',data=await ctx.get('/api/admin/bets'+(selected?'?status='+encodeURIComponent(selected):''));if(!ctx.valid())return;
-  let bets=data.bets;const busy=new Set(),operate=['center','operator'].includes(me.role),queue=selected==='pending'&&operate;
-  ctx.commit(tabs([['','Të gjitha'],['pending','Ticket Accepting'],['accepted','Në pritje'],['won','Të fituara'],['lost','Të humbura'],['cancelled','Të anuluara']].map(([k,l])=>[k,l,'bets'+(k?'?status='+k:'')]),selected)+panel(queue?'Radha e shqyrtimit':'Regjistri i biletave',queue?'Prano me një klikim ose dërgo ofertë pa dalë nga radha.':'Deri në 500 biletat më të fundit për statusin e zgjedhur.',`<div class="toolbar"><input id="betFilter" placeholder="Kërko ID, kod ose username…" aria-label="Filtro bileta"><span class="result-count" id="betCount"></span></div><div id="betRows" class="${queue?'pending-queue':''}"></div>`));
+  const selected=query.get('status')||'',operate=['center','operator'].includes(me.role),queue=selected==='pending'&&operate,PAGE=100;
+  const keys=[...BET_FILTERS.flatMap(betKeys),'period','from','to','dateBy','sort'],state=Object.fromEntries(keys.map(k=>[k,query.get(k)||'']).filter(([,v])=>v)),busy=new Set();
+  if(!Object.hasOwn(BET_PERIODS,state.period||''))delete state.period;
+  let bets=[],data={total:0,stake:0,win:0,payout:0},sports={},seq=0,typing;
+  const address=status=>'bets'+(q=>q?'?'+q:'')(new URLSearchParams({...(status?{status}:{}),...state}).toString());
+  const request=(offset=0,limit=PAGE)=>{const p=new URLSearchParams({...state,sort:state.sort||(queue?'old':'new'),limit,offset,...betPeriod(state.period,state.from,state.to)});p.delete('period');if(selected)p.set('status',selected);for(const [k,v] of [...p])if(!v)p.delete(k);return '/api/admin/bets?'+p;};
+  const TABS=[['','Të gjitha'],['pending','Ticket Accepting'],['accepted','Në pritje'],['won','Të fituara'],['lost','Të humbura'],['cancelled','Të anuluara'],['rejected','Të refuzuara'],['void','Të kthyera']];
+  const option=(v,l,current)=>`<option value="${esc(v)}" ${String(current||'')===String(v)?'selected':''}>${esc(l)}</option>`;
+  const field=f=>`<label class="bf-field">${esc(f.label)}${f.range?`<span class="bf-range">${betKeys(f).map((k,i)=>`<input data-bf="${k}" type="number" min="0" step="${f.whole?1:'any'}" inputmode="decimal" placeholder="${i?'Deri':'Nga'}" aria-label="${esc(f.label)} ${i?'deri':'nga'}" value="${esc(state[k]||'')}">`).join('')}</span>`:f.options?`<select data-bf="${f.key}">${option('','Të gjitha',state[f.key])}${Object.entries(f.options).map(([v,l])=>option(v,l,state[f.key])).join('')}</select>`:`<input data-bf="${f.key}" type="search" autocomplete="off" placeholder="${esc(f.place)}" ${f.list?`list="${f.list}"`:''} value="${esc(state[f.key]||'')}">`}</label>`;
+  ctx.commit(tabs(TABS.map(([k,l])=>[k,l,address(k)]),selected)+`<section class="panel bf" aria-label="Filtrat e biletave"><div class="bf-top"><div class="period-tabs" role="group" aria-label="Periudha">${Object.entries(BET_PERIODS).map(([k,l])=>`<button type="button" data-bf-period="${k}">${l}</button>`).join('')}</div><button type="button" class="button bf-toggle" id="bfToggle" aria-expanded="false" aria-controls="bfGrid">${icon('sliders')}Filtrat</button></div>
+    <div class="bf-dates" id="bfDates" hidden><label>Nga data<input type="date" data-bf="from" value="${esc(state.from||'')}"></label><label>Deri më<input type="date" data-bf="to" value="${esc(state.to||'')}"></label></div>
+    <div class="bf-grid" id="bfGrid">${BET_FILTERS.map(field).join('')}</div><datalist id="betBranches"></datalist><datalist id="betLeagues"></datalist><datalist id="betMarkets"></datalist>
+    <div class="bf-chips" id="bfChips" hidden></div></section>`
+    +panel(queue?'Radha e shqyrtimit':'Regjistri i biletave',queue?'Prano me një klikim ose dërgo ofertë pa dalë nga radha.':'Shumat më poshtë janë për të gjitha biletat që përputhen me filtrat.',`<div class="bf-summary"><div id="betCount" role="status"></div><div class="bf-order"><select data-bf="dateBy" aria-label="Data sipas">${option('','Data: vendosja',state.dateBy)}${option('settled','Data: zbardhja',state.dateBy)}</select><select data-bf="sort" aria-label="Renditja">${Object.entries(BET_SORTS).map(([k,l])=>option(k,l,state.sort||(queue?'old':'new'))).join('')}</select></div></div><div id="betRows" class="${queue?'pending-queue':''}"></div><div class="bf-more" id="betMore" hidden></div>`));
+  const kindText={prematch:'Prematch',live:'Live',mixed:'Live + Prematch',unknown:'—'},columns=betColumns();
+  columns.splice(2,0,['LLOJI',b=>{const n=(b.selections||[]).length;return `${kindText[operatorTicketKind(b)]}<span class="subline">${b.system_size?'Sistem '+Number(b.system_size)+'/'+n:n===1?'Single':'Multi · '+n}</span>`;}]);
   function filter(){
-    const q=$('betFilter').value.trim().toLowerCase(),rows=bets.filter(b=>[b.id,b.ticket_code,b.username].some(v=>String(v||'').toLowerCase().includes(q)));
-    if(queue)rows.sort((a,b)=>a.id-b.id);
-    $('betRows').innerHTML=queue?(rows.map(b=>`<article class="queue-ticket" data-queue-ticket="${b.id}"><div class="queue-ticket-info"><div class="queue-title"><a href="#/ticket/${b.id}"><strong>${esc(b.ticket_code||'T-'+b.id)}</strong></a><span>${esc(b.username)}</span><small>${esc(date(b.created_at))}</small></div><div class="queue-numbers"><span>Shuma <b>${money(b.stake)}</b></span><span>Odds <b>${Number(b.total_odds).toFixed(2)}</b></span><span>Fitimi <b>${money(b.potential_win)}</b></span><span>${(b.selections||[]).length} përzgjedhje</span></div><div class="queue-selections">${(b.selections||[]).map(s=>'<div class="queue-selection-status">'+esc(s.home_team||s.home)+' – '+esc(s.away_team||s.away)+' · '+esc(s.selection)+selectionStatusButtons(b,s)+'</div>').join('')}</div></div><div class="queue-actions">${can('bets.accept')?`<button class="button success" data-quick="accept" data-id="${b.id}">${icon('check')}Prano</button>`:''}${can('bets.offer_odds')?`<button class="button primary" data-quick="offer" data-id="${b.id}">Oferto</button>`:''}${can('bets.cancel')?`<button class="button danger" data-quick="cancel" data-id="${b.id}">Refuzo</button>`:''}<a class="text-link" href="#/ticket/${b.id}">Detajet →</a></div></article>`).join('')||empty('Nuk ka bileta në pritje','Radha e shqyrtimit është bosh.')):table(rows,betColumns());
-    $('betCount').textContent=rows.length+' bileta';
+    const rows=bets;
+    $('betRows').innerHTML=queue?(rows.map(b=>`<article class="queue-ticket" data-queue-ticket="${b.id}"><div class="queue-ticket-info"><div class="queue-title"><a href="#/ticket/${b.id}"><strong>${esc(b.ticket_code||'T-'+b.id)}</strong></a><span>${esc(b.username)}</span><small>${esc(date(b.created_at))}</small></div><div class="queue-numbers"><span>Shuma <b>${money(b.stake)}</b></span><span>Odds <b>${Number(b.total_odds).toFixed(2)}</b></span><span>Fitimi <b>${money(b.potential_win)}</b></span><span>${(b.selections||[]).length} përzgjedhje</span></div><div class="queue-selections">${(b.selections||[]).map(s=>'<div class="queue-selection-status">'+esc(s.home_team||s.home)+' – '+esc(s.away_team||s.away)+' · '+esc(s.selection)+selectionStatusButtons(b,s)+'</div>').join('')}</div></div><div class="queue-actions">${can('bets.accept')?`<button class="button success" data-quick="accept" data-id="${b.id}">${icon('check')}Prano</button>`:''}${can('bets.offer_odds')?`<button class="button primary" data-quick="offer" data-id="${b.id}">Oferto</button>`:''}${can('bets.cancel')?`<button class="button danger" data-quick="cancel" data-id="${b.id}">Refuzo</button>`:''}<a class="text-link" href="#/ticket/${b.id}">Detajet →</a></div></article>`).join('')||(chips().length?empty('Asnjë biletë nuk përputhet','Hiq një filtër ose zgjidh një periudhë tjetër.'):empty('Nuk ka bileta në pritje','Radha e shqyrtimit është bosh.'))):rows.length?table(rows,columns):empty('Asnjë biletë nuk përputhet',chips().length?'Hiq një filtër ose zgjidh një periudhë tjetër.':'Nuk ka bileta me këtë status.');
+    $('betCount').innerHTML=[['Bileta',number(data.total)],['Shuma',money(data.stake)],['Fitimi i mundshëm',money(data.win)],...(queue?[]:[['Pagesa',money(data.payout)]])].map(([l,v])=>`<span>${l} <b>${v}</b></span>`).join('');
+    $('betMore').hidden=bets.length>=data.total;$('betMore').innerHTML=`<span>${number(bets.length)} nga ${number(data.total)}</span><button type="button" class="button" id="betMoreButton">Shfaq më shumë</button>`;$('betMoreButton').onclick=more;
   }
-  $('betFilter').oninput=filter;filter();
+  const chips=()=>betChips(state,sports);
+  function drawFilters(){
+    document.querySelectorAll('[data-bf-period]').forEach(b=>{const on=(state.period||'')===b.dataset.bfPeriod;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on);});
+    $('bfDates').hidden=state.period!=='custom';document.querySelector('[data-bf="dateBy"]').disabled=!state.period;
+    document.querySelectorAll('.bf-field').forEach(l=>l.classList.toggle('is-set',[...l.querySelectorAll('[data-bf]')].some(e=>e.value!=='')));
+    const list=chips();$('bfChips').hidden=!list.length;$('bfChips').innerHTML=list.map(c=>`<button type="button" data-bf-remove="${c.key}" aria-label="Hiq filtrin ${esc(c.text)}">${esc(c.text)}<span aria-hidden="true">×</span></button>`).join('')+'<button type="button" class="bf-clear" data-bf-remove="*">Pastro të gjitha</button>';
+    $('bfToggle').innerHTML=icon('sliders')+'Filtrat'+(list.length?` <b>${list.length}</b>`:'');
+    document.querySelectorAll('.tabs .tab').forEach((a,i)=>{a.href='#/'+address(TABS[i][0]);});
+    history.replaceState(history.state,'','#/'+address(selected));
+  }
+  async function load(limit=PAGE){
+    const run=++seq;$('betRows').classList.add('is-loading');
+    try{const fresh=await ctx.get(request(0,limit));if(!ctx.valid()||run!==seq)return;data=fresh;bets=fresh.bets;filter();}
+    catch(error){if(ctx.valid()&&run===seq&&error.name!=='AbortError')notice(error.message,true);}
+    finally{if(ctx.valid()&&run===seq)$('betRows').classList.remove('is-loading');}
+  }
+  async function more(){
+    const run=++seq,button=$('betMoreButton');button.disabled=true;
+    try{const fresh=await ctx.get(request(bets.length));if(!ctx.valid()||run!==seq)return;const have=new Set(bets.map(b=>b.id));data=fresh;bets=bets.concat(fresh.bets.filter(b=>!have.has(b.id)));filter();}
+    catch(error){if(ctx.valid()&&error.name!=='AbortError'){notice(error.message,true);button.disabled=false;}}
+  }
+  const changed=(wait=0)=>{notice('');drawFilters();clearTimeout(typing);typing=setTimeout(()=>{if(ctx.valid())void load();},wait);};
+  const set=(key,value)=>{if(value)state[key]=value;else delete state[key];};
+  $('content').querySelectorAll('[data-bf]').forEach(el=>{el.oninput=()=>{set(el.dataset.bf,el.value.trim());changed(el.tagName==='SELECT'||el.type==='date'?0:350);};});
+  $('bfToggle').onclick=()=>{const open=$('bfGrid').classList.toggle('open');$('bfToggle').setAttribute('aria-expanded',open);};
+  document.querySelector('.bf').addEventListener('click',e=>{
+    const period=e.target.closest('[data-bf-period]'),remove=e.target.closest('[data-bf-remove]');
+    if(period){set('period',period.dataset.bfPeriod);if(state.period!=='custom'){delete state.from;delete state.to;}}
+    else if(remove){const key=remove.dataset.bfRemove,gone=key==='*'?keys.filter(k=>k!=='sort'):key==='period'?['period','from','to','dateBy']:betKeys(BET_FILTERS.find(f=>f.key===key));gone.forEach(k=>delete state[k]);}
+    else return;
+    document.querySelectorAll('[data-bf]').forEach(el=>{if(el.dataset.bf!=='sort')el.value=state[el.dataset.bf]||'';});changed();
+  });
+  drawFilters();$('betRows').innerHTML='<div class="loading"><span class="spinner"></span>Duke ngarkuar biletat…</div>';
+  ctx.get('/api/admin/bets/options').then(o=>{if(!ctx.valid())return;
+    const fill=(id,list)=>{$(id).innerHTML=list.map(([v,l])=>`<option value="${esc(v)}">${esc(l||'')}</option>`).join('');};
+    fill('betBranches',o.branches.map(b=>[b.username,labels[b.role]]));fill('betLeagues',o.leagues.map(v=>[v]));fill('betMarkets',o.markets.map(v=>[v]));
+    sports=Object.fromEntries(o.sports.map(id=>[id,BET_SPORTS[id]||'Sporti '+id]));document.querySelector('[data-bf="sport"]').innerHTML=option('','Të gjitha',state.sport)+Object.entries(sports).map(([v,l])=>option(v,l,state.sport)).join('');drawFilters();
+  }).catch(()=>{});
+  await load();if(!ctx.valid())return;
   $('betRows').onclick=async e=>{
     const btn=e.target.closest('[data-quick]');if(!btn)return;const id=Number(btn.dataset.id),action=btn.dataset.quick;if(busy.has(id))return;busy.add(id);
     const card=btn.closest('.queue-ticket');card.querySelectorAll('button').forEach(b=>b.disabled=true);
     try{
       if(action==='offer'){const {bet}=await api('/api/admin/bets/'+id);if(!ctx.valid())return;if(bet.status!=='pending')throw Error('Kjo biletë është shqyrtuar tashmë. Rifreskoni radhën.');await offerDialog(bet,async()=>{});}
-      else {await (action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/'+action,'POST',{}));if(!ctx.valid())return;bets=bets.filter(b=>b.id!==id);filter();notice('Bileta T-'+id+(action==='accept'?' u pranua.':' u refuzua.'));}
+      else {await (action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/'+action,'POST',{}));if(!ctx.valid())return;bets=bets.filter(b=>b.id!==id);void load(Math.max(PAGE,bets.length));notice('Bileta T-'+id+(action==='accept'?' u pranua.':' u refuzua.'));}
     }catch(error){if(ctx.valid())notice(error.message,true);}finally{busy.delete(id);if(card.isConnected)card.querySelectorAll('button').forEach(b=>b.disabled=false);}
   };
   if(queue){
@@ -494,9 +582,9 @@ async function betsPage(ctx,query){
       if(!ctx.valid())return;
       try{
         if(!busy.size&&!$('dialog').open&&document.visibilityState==='visible'){
-          const fresh=await ctx.get('/api/admin/bets?status=pending');
-          if(ctx.valid()&&!busy.size&&!$('dialog').open&&JSON.stringify(fresh.bets)!==JSON.stringify(bets)){
-            const scroll=window.scrollY;bets=fresh.bets;filter();window.scrollTo(0,scroll);
+          const run=seq,fresh=await ctx.get(request(0,Math.max(PAGE,bets.length)));
+          if(ctx.valid()&&run===seq&&!busy.size&&!$('dialog').open&&JSON.stringify(fresh.bets)!==JSON.stringify(bets)){
+            const scroll=window.scrollY;data=fresh;bets=fresh.bets;filter();window.scrollTo(0,scroll);
           }
         }
       }catch(error){if(ctx.valid()&&error.name!=='AbortError')notice('Radha nuk u përditësua: '+error.message,true);}
