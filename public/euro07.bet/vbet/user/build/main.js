@@ -242,7 +242,7 @@ function liveTrackerHtml(game){
   const page=({'1':'a','2':'c','5':'b'})[sport];
   if(!page||!/^\d+$/.test(id))return '<div class="live-tracker-unavailable">Vizualizimi live nuk është i disponueshëm për këtë ndeshje.</div>';
   const src='https://euro07.bet/betting_p2p/'+page+'.html?id='+encodeURIComponent(id)+'&lng=en';
-  return '<div class="live-tracker-wrap'+(sport==='1'?' football-pitch-only':'')+'"><iframe class="live-match-tracker" data-game-id="'+id+'" src="'+src+'" title="Ecuria live e ndeshjes" scrolling="no" sandbox="allow-scripts allow-same-origin" referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="live-tracker-link" href="'+src+'" target="_blank" rel="noopener noreferrer">Hap fushën live ↗</a></div>';
+  return '<div class="live-tracker-wrap'+(sport==='1'?' football-pitch-only':'')+'">'+(sport==='1'?'<div class="pitch-live">':'')+'<iframe class="live-match-tracker" data-game-id="'+id+'" src="'+src+'" title="Ecuria live e ndeshjes" scrolling="no" sandbox="allow-scripts allow-same-origin" referrerpolicy="strict-origin-when-cross-origin"></iframe>'+(sport==='1'?'</div>':'')+'<a class="live-tracker-link" href="'+src+'" target="_blank" rel="noopener noreferrer">Hap fushën live ↗</a></div>';
 }
 function liveMediaHtml(game,groups){
   const hasTV=!!(groups.flat().some(row=>/^\d+$/.test(String(row.stream_id||''))));
@@ -384,7 +384,7 @@ let pitchResizeObserver=null;
 function sizeLivePitch(){
   if(pitchResizeObserver)pitchResizeObserver.disconnect();
   const wrap=document.querySelector('.football-pitch-only');if(!wrap)return;
-  const resize=()=>wrap.style.setProperty('--pitch-scale',String(wrap.clientWidth/200));
+  const resize=()=>wrap.style.setProperty('--pitch-scale',String(wrap.clientWidth*.9131/200));
   resize();pitchResizeObserver=new ResizeObserver(resize);pitchResizeObserver.observe(wrap);
 }
 function bindLiveDetail(){

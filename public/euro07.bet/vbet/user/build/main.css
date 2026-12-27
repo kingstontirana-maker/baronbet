@@ -1012,3 +1012,9 @@ html.poker-open,html.poker-open body{overflow:hidden}
 .password-toggle{display:none}
 .slot-slider{display:none}
 .upcoming-day{padding:9px 10px 7px;color:var(--surface-text);font-size:13px;font-weight:700}.upcoming-day span{color:var(--surface-muted);font-weight:400}
+
+/* Our pitch photo, its lines drawn exactly where the provider's pitch has them, under the provider's live layer. The filter
+   turns the provider's flat green into middle grey, which hard-light leaves out: only the texts,
+   the ball, the clock and the attack zones stay on the photo. */
+.live-tracker-wrap.football-pitch-only{aspect-ratio:1520/684;background:#1d5a12 url('/assets/pitch/football.webp') center/100% 100% no-repeat;isolation:isolate}
+.pitch-live{position:absolute;left:4.37%;top:2.47%;width:91.31%;height:91.37%;overflow:hidden;mix-blend-mode:hard-light;filter:grayscale(1) brightness(1.27) contrast(2)}.football-pitch-only .live-match-tracker{background:transparent}
