@@ -230,4 +230,4 @@ function evaluate(sel,{timeline,score,half}){
   let answer;try{answer=r.make(f)(sel);}catch(e){if(e instanceof TypeError)return null;throw e;} // a half that is not known yet
   return outcome(answer,odd);
 }
-module.exports={owns:sel=>!!find(sel),period:sel=>find(sel)?.period||null,evaluate,dataMissing,isLiveHandicap:sel=>!!liveHandicap(sel),facts,norm,names:()=>Object.keys(RULES)};
+module.exports={owns:sel=>!!find(sel),period:sel=>find(sel)?.period||null,evaluate,dataMissing,isLiveHandicap:sel=>!!liveHandicap(sel),facts,norm,key,names:()=>Object.keys(RULES)};

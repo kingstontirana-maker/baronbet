@@ -551,11 +551,27 @@ async function eventRiskDialog(eventId,eventName,selectedScope=null,kind='events
   $('removeEventLimit').onclick=async()=>{const btn=$('removeEventLimit');btn.disabled=true;try{await api(url+'/'+$('eventRiskScope').value,'DELETE');await eventRiskDialog(eventId,eventName,null,kind);notice('Limiti u hoq.');}catch(e){$('dialogMessage').textContent=e.message;$('dialogMessage').hidden=false;btn.disabled=false;}};
 }
 const resultNames={won:'Fituese',lost:'Humbëse',void:'Rimbursim',half_won:'Gjysmë fituese',half_lost:'Gjysmë humbëse',pending:'Në pritje',cancelled:'Anuluar'};
+const settlementTabs=active=>tabs([['check','Kontrolli','settlement-check'],['rules','Rregullat e tregjeve','settlement-check?view=rules']],active);
+const resultBadge=(s,label)=>`<span class="badge ${s==='won'||s==='half_won'?'won':s==='lost'||s==='half_lost'?'lost':'pending'}">${esc(label||resultNames[s]||s)}</span>`;
+// How the engine settles each market. The example results come from the engine itself.
+async function settlementRulesPage(ctx){
+  const d=await ctx.get('/api/center/settlement-rules');if(!ctx.valid())return;
+  const plain=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  ctx.commit(settlementTabs('rules')+`<div class="info-note"><strong>Ndeshja e shembujve:</strong> ${esc(d.example)}<br>Bileta zbardhet vetëm kur të dhënat e furnizuesit e provojnë rezultatin; ndryshe mbetet në pritje për operatorin. Ndeshjet me kohë shtesë mbeten në pritje.</div>
+   <div class="toolbar"><input id="ruleSearch" placeholder="Kërko treg…" aria-label="Kërko treg"><select id="ruleGroup" aria-label="Grupi"><option value="">Të gjitha grupet</option>${d.groups.map(g=>`<option>${esc(g)}</option>`).join('')}</select><select id="ruleWhere" aria-label="Prematch ose Live"><option value="">Prematch dhe Live</option><option>Prematch</option><option>Live</option></select></div><div id="ruleList"></div>`);
+  const columns=[['TREGU',m=>m.names.map(n=>`<strong>${esc(n)}</strong>`).join('<br>')+`<span class="subline">${esc(m.where)}</span>`],['SI LLOGARITET',m=>`<div class="rule-text">${esc(m.text)}</div>`],
+   ['SHEMBULL',m=>m.examples.length?(m.note?`<span class="subline">${esc(m.note)}</span>`:'')+m.examples.map(e=>`<div class="rule-example"><span>${esc(e.option)}</span>${resultBadge(e.result,e.result==='pending'?'Te operatori':'')}</div>`).join('')+(m.examples[0].market?`<span class="subline">për: ${esc(m.examples[0].market)}</span>`:''):resultBadge('pending','Te operatori')]];
+  const draw=()=>{const q=plain($('ruleSearch').value.trim()),group=$('ruleGroup').value,where=$('ruleWhere').value;
+   const found=d.markets.filter(m=>(!group||m.group===group)&&(!where||m.where.includes(where))&&(!q||plain(m.names.join(' ')).includes(q)));
+   $('ruleList').innerHTML=d.groups.map(g=>[g,found.filter(m=>m.group===g)]).filter(([,rows])=>rows.length).map(([g,rows])=>panel(g,number(rows.length)+' rregulla',`<div class="rule-table">${table(rows,columns)}</div>`)).join('')||empty('Asnjë treg nuk u gjet','Provo një emër tjetër.');};
+  $('ruleSearch').oninput=draw;$('ruleGroup').onchange=draw;$('ruleWhere').onchange=draw;draw();
+}
 async function settlementCheckPage(ctx,query){
+  if(query.get('view')==='rules')return settlementRulesPage(ctx);
   const days=[1,7,30,90].includes(Number(query.get('days')))?Number(query.get('days')):7;
   const items=[],counts={ok:0,wrong:0,open:0,unproved:0,playing:0};let checked=0,cursor=0;
   const names=[['wrong','Gabim'],['open','Pa zbardhur'],['unproved','Nuk verifikohen'],['ok','Në rregull'],['playing','Ndeshje pa mbaruar']];let tab='wrong';
-  const result=s=>`<span class="badge ${s==='won'||s==='half_won'?'won':s==='lost'||s==='half_lost'?'lost':'pending'}">${esc(resultNames[s]||s)}</span>`;
+  const result=s=>resultBadge(s);
   const columns=[['BILETA',r=>`<a href="#/ticket/${r.betId}"><strong>T-${r.betId}</strong></a><span class="subline">${esc(r.username)} · ${esc(date(r.placedAt))}</span>`],
    ['NDESHJA',r=>`${esc(r.match)}<span class="subline">${r.score?'Final '+esc(r.score):'Pa rezultat final'}${r.half?' · Pushim '+esc(r.half):''}</span>`],
    ['TREGU',r=>`${esc(r.market)}<span class="subline">${esc(r.selection)} @ ${r.odd.toFixed(2)}</span>`],
@@ -563,7 +579,7 @@ async function settlementCheckPage(ctx,query){
    ['DUHET',r=>r.expected?result(r.expected):`<span class="subline">${esc(r.reason)}</span>`],
    ['',r=>r.expected&&can('bets.settle')?`<button type="button" class="button small" data-fix="${r.selectionId}">Korrigjo</button>`:r.kind==='open'?selectionStatusButtons({id:r.betId,status:r.ticketStatus},{id:r.selectionId,result_status:r.current}):'']];
   const render=busy=>{if(!ctx.valid())return;
-   ctx.commit(`<div class="period-tabs" aria-label="Periudha">${[[1,'24 orë'],[7,'7 ditë'],[30,'30 ditë'],[90,'90 ditë']].map(([n,label])=>`<a class="button small ${n===days?'primary':''}" href="#/settlement-check?days=${n}">${label}</a>`).join('')}</div>
+   ctx.commit(settlementTabs('check')+`<div class="period-tabs" aria-label="Periudha">${[[1,'24 orë'],[7,'7 ditë'],[30,'30 ditë'],[90,'90 ditë']].map(([n,label])=>`<a class="button small ${n===days?'primary':''}" href="#/settlement-check?days=${n}">${label}</a>`).join('')}</div>
     <div class="info-note" role="status">${busy?'Duke kontrolluar… ':'Kontrolli mbaroi: '}${number(checked)} përzgjedhje.</div>
     <div class="period-tabs">${names.map(([k,label])=>`<button type="button" data-check-tab="${k}" class="${tab===k?'active':''}" aria-pressed="${tab===k}">${label} (${counts[k]})</button>`).join('')}</div>
     ${['ok','playing'].includes(tab)?`<div class="info-note">${tab==='ok'?'Këto rezultate përputhen me të dhënat e furnizuesit.':'Këto presin fundin e ndeshjes ose të dhënat e furnizuesit.'}</div>`:panel(names.find(n=>n[0]===tab)[1],tab==='wrong'?'Rezultati i dhënë nuk përputhet me furnizuesin.':tab==='open'?'Ndeshja ka mbaruar, por përzgjedhja është ende në pritje.':'Kanë rezultat, por furnizuesi nuk jep të dhëna për ta provuar.',table(items.filter(r=>r.kind===tab),columns))}`);
