@@ -796,11 +796,12 @@ async function selectionVerdict(sel){
   return {finished,score:final,half,outcome,reason};
 }
 // Where the provider still offers a match: 'live', 'prematch', '' when nowhere, null without an answer.
+// For days after the end it keeps one row with the names only: no market, no clock, no status.
 async function matchOffer(gameId){
   gameId=matchLinks?.liveId(gameId)||gameId;
   let answered=true;
   for(const place of ['live','prematch']){
-    try{const r=await proxy('/ajax/'+place+'game/'+encodeURIComponent(gameId)),data=r.status===200?JSON.parse(r.text):null;if(!Array.isArray(data))answered=false;else if(data.flat(Infinity).length)return place;}
+    try{const r=await proxy('/ajax/'+place+'game/'+encodeURIComponent(gameId)),data=r.status===200?JSON.parse(r.text):null;if(!Array.isArray(data))answered=false;else if(data.flat(Infinity).some(r=>r&&[r.id,r.current_minute,r.api_status].some(v=>v!=null)))return place;}
     catch(_){answered=false;}
   }
   return answered?'':null;

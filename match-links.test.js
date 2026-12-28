@@ -54,3 +54,9 @@ test('markets with a minute in their name settle from the timeline',()=>{
   [n('RF-50Min','1'),'lost'],[n('RF-46Min','2'),null],[n('RF-46Min','1'),'lost'],[n('Goli i Pare Shenohet perpara min. 40:00','Po'),'lost'],[n('Lart/Poshtë Kartona','Lart 3.5','3.5'),'lost'],[n('Dopio Shans ne P1','X2'),'won'],[n('L/PK 50-60','Lart'),null],[n('Menyra e Golit te 2-te','Gjuajtje'),null]])assert.equal(got,want);
  assert(rules.dataMissing('Menyra e Golit te 2-te')&&rules.dataMissing('Lart/Poshte Gjuatje per Gol Pritesi')&&!rules.dataMissing('Goli i Pare Shenohet perpara min. 40:00'));
 });
+test('the bare row the provider keeps after a match is not a match being played',async()=>{
+ const source=fs.readFileSync('server.js','utf8'),bare={home_team:'Sutton United',away_team:'Southend United',result:null,current_minute:null,game_api_id:72740996,game_date:'2026-12-28 16:00:00',api_status:null,id:null,odd:null};
+ const ask=async answers=>{const ctx={matchLinks:null,encodeURIComponent,proxy:async p=>{const a=answers[/livegame/.test(p)?'live':'prematch'];if(a===null)throw Error('down');return {status:200,text:JSON.stringify(a)};}};vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('async function matchOffer('),source.indexOf('let settlementRunning=')),ctx);return ctx.matchOffer('3311266');};
+ assert.equal(await ask({live:[[bare]],prematch:[]}),'');assert.equal(await ask({live:[[{...bare,current_minute:'45:00',api_status:2}]],prematch:[]}),'live');assert.equal(await ask({live:[[{...bare,id:5}]],prematch:[]}),'live');
+ assert.equal(await ask({live:[[bare]],prematch:[[{id:'584302423',game_id:'3311266'}]]}),'prematch');assert.equal(await ask({live:[],prematch:null}),null);assert.equal(await ask({live:[],prematch:[]}),'');
+});
