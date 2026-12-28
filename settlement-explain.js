@@ -77,6 +77,13 @@ const FIRST=PLACE.first,SECOND=PLACE.second;
 function words(name,s,special=''){
  const k=key(name),v=norm(s),place=/45\/90|rp1\/rp2|p1\/p2|koha e plote/.test(k)?'':firstHalf(k)?FIRST:secondHalf(k)?SECOND:'',cornerPlace=firstHalf(k)?FIRST:'';let m;
  if(/lojtari/.test(k)){const what=/pare/.test(k)?'golin e parë':/fundit/.test(k)?'golin e fundit':'një gol në ndeshje';return {won:'emri i lojtarit është te golashënuesit për '+what,open:'emri nuk është aty: operatori kontrollon nëse lojtari ka luajtur, pastaj e vendos humbëse ose rimbursim'};}
+ // Markets with a minute in their name
+ const TIE={open:'ngjarja vjen pikërisht në minutën e kufirit dhe e ndryshon rezultatin: vendos operatori'};
+ if((m=k.match(/^rf-(\d+)min$/)))return {...plain({'1':{t:'vendasi është përpara në minutën '+m[1],f:'në minutën '+m[1]+' është barazim ose mysafiri përpara'},x:{t:'në minutën '+m[1]+' është barazim',f:'në minutën '+m[1]+' njëra skuadër është përpara'},'2':{t:'mysafiri është përpara në minutën '+m[1],f:'në minutën '+m[1]+' është barazim ose vendasi përpara'}}[side(s)]),...TIE};
+ if((m=k.match(/^l\/p(g|k) (\d+)-(\d+)$/))){const what=m[1]==='k'?'korner':'gol',when=' midis minutës '+m[2]+' dhe '+m[3],c={t:'ka të paktën një '+what+when,f:'nuk ka asnjë '+what+when};return {...plain(/^lart/.test(v)?c:not(c)),...TIE};}
+ if((m=k.match(/^goli i (\w+)(?: i (pritesit|udhetuesit))? (?:shenohet )?perpara min\. ?(\d+):00$/))){const g='goli i '+({pare:'parë',dyte:'dytë',trete:'tretë',katert:'katërt',peste:'pestë'})[m[1]]+(m[2]?m[2]==='pritesit'?' i vendasit':' i mysafirit':'');return {...yesNo(s,g+' vjen para minutës '+m[3],g+' vjen më vonë ose nuk vjen'),open:g+' vjen pikërisht në minutën '+m[3]+': vendos operatori'};}
+ if(k==='shenon me shume korne')return {won:TEAM[v]+' ka më shumë kornere',lost:OTHER[v]+' ka më shumë kornere',open:'numër i barabartë kornerësh: vendos operatori'};
+ if(k==='te dy ekipet marrin kartona te kuq')return yesNo(s,'secila skuadër merr karton të kuq','të paktën njëra skuadër nuk merr karton të kuq');
  // Combinations first: their names contain the names of the simple markets.
  if(k.startsWith('45/90 korne')){const c=v.split('/');return plain(and(result(c[0],'kornere',FIRST),result(c[1],'kornere',' në fund të ndeshjes')));}
  if(/^45\/90&numri i golave/.test(k)){const [a,b]=split(s,'/');return plain(and(htft(a),range(b,'gola','',/pjesen/.test(k)?FIRST:'')));}
@@ -109,7 +116,7 @@ function words(name,s,special=''){
  if(/karton/.test(k)){
   if(/te kuq/.test(k)){const t=who?who+' merr karton të kuq':'ka të paktën një karton të kuq',f=who?who+' nuk merr karton të kuq':'nuk ka asnjë karton të kuq';return yesNo(s,t+cornerPlace,f+cornerPlace);}
   if(/numri i sakte/.test(k))return plain(range(s,'kartona',who));
-  return /^total/.test(k)?totalLine(s,special,'kartona','',cornerPlace):plain(result(s,'kartona',cornerPlace));
+  return /^total|^lart/.test(k)?totalLine(s,special,'kartona','',cornerPlace):plain(result(s,'kartona',cornerPlace));
  }
  if((m=k.match(/^godet kornen e (\w+)/)))return nth(s,m[1]==='fundit'?'i fundit':ORD[m[1]],'korner',cornerPlace);
  if(k==='gara e korneve'){const c=v.split(' ')[1]||special,w=v[0];return plain(w==='x'?{t:'asnjë skuadër nuk arrin '+c+' kornere',f:'njëra skuadër arrin '+c+' kornere'}:{t:TEAM[w]+' arrin i pari '+c+' kornere',f:OTHER[w]+' arrin i pari '+c+' kornere, ose nuk i arrin askush'});}
@@ -171,7 +178,7 @@ const SCENES={
 const TITLE={ft:'Rezultati final',first:'Rezultati në pushim',second:'Vetëm golat e pjesës së dytë',both:'Pushim → final',corners:'Kornere (vendasi-mysafiri)',corners1:'Kornere në pjesën e parë',corners2:'Kornere: pushim → final',cards:'Kartona të verdhë (vendasi-mysafiri)',red:'Kartona të kuq (vendasi-mysafiri)',order:'Golat me radhë',cornerOrder:'Kornerët me radhë',minute:'Goli i parë'};
 function sceneOf(name){
  const k=key(name);
- if(/lojtari|gara e korneve/.test(k))return null;
+ if(/lojtari|gara e korneve|^rf-\d|^l\/p[gk] |perpara min/.test(k))return null;
  if(/45\/90 korne|behen me shume korne/.test(k))return 'corners2';if(/godet kornen/.test(k))return 'cornerOrder';
  if(/korne/.test(k))return firstHalf(k)?'corners1':'corners';if(/te kuq/.test(k))return 'red';if(/karton/.test(k))return 'cards';
  if(/45\/90|rp1\/rp2|koha e plote|p1\/p2|pjesa pare\/|pjesa 1\/final|cilen pjese|pjesa qe shenon|te dy pjeset|nje nga pjeset/.test(k))return 'both';

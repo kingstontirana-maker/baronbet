@@ -1,0 +1,56 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
+const links=require('./match-links'),results=require('./match-results'),rules=require('./settlement-markets'),{startMs}=require('./stuck-tickets');
+const at=startMs('2026-12-26 16:00:00');
+const live=(home,away,extra={})=>({id:9,api_id:77,sport_id:1,current_minute:'01:00',home_team:home,away_team:away,league:'England Premier League',game_date:'2026-12-26',game_time:'16:00:20',...extra});
+const find=(home,away,rows,league='Premier League')=>links.findLive({home,away,league,start:at},rows);
+test('the live match is recognised under the shorter names the provider uses there',()=>{
+ for(const [a,b,c,d] of [['Chelsea FC','Aston Villa','Chelsea','Aston Villa'],['Tottenham Hotspur','AFC Bournemouth','Tottenham','Bournemouth'],['Everton FC','Manchester City','Everton','Man City'],['Newcastle United','Arsenal FC','Newcastle','Arsenal'],['Bodoe/Glimt','Atletico Madrid','Bodo/Glimt','Atletico Madrid'],['Juventus Turin','NEC Nijmegen','Juventus','NEC Nijmegen'],['Real Betis Seville','Getafe CF','Real Betis','Getafe'],['Levante UD','Athletic Bilbao','Levante','Athletic Club'],['Inter Milano','Liverpool FC','Inter','Liverpool'],['FC Famalicao','Académico Viseu','Famalicao','Academico Viseu'],['Sheffield United','West Ham United','Sheff Utd','West Ham'],['SL Benfica','Sporting CP','Benfica','Sporting']])
+  assert(find(a,b,[live('Reading','Peterborough'),live(c,d)])?.home_team===c,a+' '+b);
+});
+test('another team, another kind of team, another time or two candidates are never linked',()=>{
+ const no=(rows,h='Everton FC',a='Manchester City',l)=>assert.equal(find(h,a,rows,l),null);
+ no([live('Everton','Man Utd')]);no([live('Man City','Everton')]);no([live('Everton U21','Man City U21')]);no([live('Everton (W)','Man City (W)')]);no([live('Everton','Leeds')]);
+ no([live('Everton','Man City',{game_time:'19:00:00'})]);no([live('Everton','Man City',{game_date:'2026-12-27'})]);no([live('Everton','Man City'),live('Everton FC','Man City')]);
+ no([live('Oud-Heverlee Leuven','Roma')],'Oud-Heverlee Leuven','AS Roma','UEFA Champions League Women');no([live('Bristol City','Leeds United')],'Stoke City','West Ham United');
+});
+async function site(){
+ const SQL=await require('sql.js')(),db=new SQL.Database(),run=(q,a)=>a?db.run(q,a):db.run(q),all=(q,a=[])=>{const s=db.prepare(q);s.bind(a);const r=[];while(s.step())r.push(s.getAsObject());s.free();return r;},get=(q,a)=>all(q,a)[0]||null;
+ run(`CREATE TABLE event_identities(game_id TEXT PRIMARY KEY,api_id TEXT NOT NULL,sport_id TEXT);CREATE TABLE audit_log(actor_id INTEGER,action TEXT,target_type TEXT,target_id INTEGER,details TEXT);CREATE TABLE users(id INTEGER,balance REAL);CREATE TABLE wallet_transactions(user_id INTEGER,type TEXT,amount REAL,balance_after REAL,bet_id INTEGER,note TEXT);INSERT INTO users VALUES(1,100);
+ CREATE TABLE bets(id INTEGER PRIMARY KEY,user_id INTEGER DEFAULT 1,status TEXT DEFAULT 'accepted',stake REAL DEFAULT 10,payout REAL,settled_at TEXT,system_size INTEGER,created_at TEXT DEFAULT '2026-12-25 22:00:00');
+ CREATE TABLE bet_selections(id INTEGER PRIMARY KEY,bet_id INTEGER,game_id TEXT,home_team TEXT,away_team TEXT,league TEXT,market TEXT,market_id TEXT DEFAULT '1',selection TEXT,special_value TEXT,odd REAL DEFAULT 2,sport_id TEXT DEFAULT '1',acceptance_type TEXT DEFAULT 'prematch',result_status TEXT DEFAULT 'pending',manual_result TEXT,placed_info TEXT,event_time TEXT,game_api_id TEXT DEFAULT '')`);
+ const tx=f=>f(),now=()=>new Date().toISOString(),world={time:at+60000};
+ const linker=links({all,get,run,tx,clock:()=>world.time}),results_=results({all,get,run,tx,now});
+ require('./stuck-tickets')({all,run,tx,verdict:async()=>null,offer:async()=>null});
+ const leg=(id,market,selection,game='pre',extra='')=>{run('INSERT INTO bets(id) VALUES(?)',[id]);run('INSERT INTO bet_selections(id,bet_id,game_id,home_team,away_team,league,market,selection,placed_info) VALUES(?,?,?,?,?,?,?,?,?)',[id,id,game,'Everton FC','Manchester City','Premier League',market,selection,extra||JSON.stringify({start:'2026-12-26 16:00:00'})]);};
+ const source=fs.readFileSync('server.js','utf8'),ctx={marketRules:rules,systemBets:require('./system-bets'),matchResults:results_,all,get,run,tx,now,money:n=>Math.round(n*100)/100,console,setInterval,clearInterval};vm.createContext(ctx);
+ vm.runInContext(source.slice(source.indexOf('const TIMELINE_TTL_MS'),source.indexOf('// ---- Euro07 real-time live feed ----')),ctx);ctx.fetchFinalGame=async()=>null;
+ return {run,all,get,leg,world,linker,results:results_,ctx};
+}
+test('an open prematch ticket takes over the result number once its match is live',async()=>{
+ const s=await site();s.leg(1,'Rezultat Final','1');
+ assert.deepEqual(s.linker.look([live('Everton','Man City',{id:3300001,api_id:15300001})]),['pre']);
+ assert.equal(s.get('SELECT api_id FROM event_identities').api_id,'15300001');assert.equal(s.get('SELECT game_api_id FROM bet_selections').game_api_id,'15300001');assert.equal(s.linker.liveId('pre'),'3300001');
+ s.world.time+=31000;assert.deepEqual(s.linker.look([live('Everton','Man City',{id:3300002,api_id:15300002})]),[]);
+});
+test('one typed score settles every ticket it proves, and only those',async()=>{
+ const s=await site();s.leg(1,'Rezultat Final','1');s.leg(2,'Gol/JoGol','GG');s.leg(3,'Rezultati Pjesës së Parë','1');s.leg(4,'Total Korne','Lart 8.5');s.leg(5,'Cila Skuadër Shënon Golin e 1rë','1');s.leg(6,'Dopio Shans','1X');s.leg(7,'Total Kartona','Lart 3.5');s.leg(8,'Shenon Gol Lojtari','Barkley, Ross');s.leg(9,'Rezultat Final','1','other');
+ assert.throws(()=>s.results.save({id:5},{gameId:'pre',home:2,away:1}),/nuk pret/);
+ for(let i=1;i<=9;i++)s.run('INSERT INTO stuck_selections(selection_id,ended_at) VALUES(?,?)',[i,'2026-12-26T18:00:00.000Z']);
+ for(const bad of [{home:'',away:1},{home:1.5,away:0},{home:-1,away:0},{home:1,away:0,halfHome:1},{home:1,away:0,halfHome:2,halfAway:0}])assert.throws(()=>s.results.save({id:5},{gameId:'pre',...bad}));
+ assert.deepEqual(s.results.waiting().map(m=>[m.gameId,m.tickets]),[['pre',8],['other',1]].sort((a,b)=>s.results.waiting().findIndex(m=>m.gameId===a[0])-s.results.waiting().findIndex(m=>m.gameId===b[0])));
+ s.results.save({id:5},{gameId:'pre',home:'2',away:'1',halfHome:'0',halfAway:'0'});await s.ctx.settleAcceptedBets();
+ assert.deepEqual(s.all('SELECT status FROM bets ORDER BY id').map(b=>b.status),['won','won','lost','accepted','accepted','won','accepted','accepted','accepted']);
+ assert.equal(s.get('SELECT balance FROM users').balance,160);await s.ctx.settleAcceptedBets();assert.equal(s.get('SELECT balance FROM users').balance,160);
+});
+const T=text=>text.split(' ; ').map(e=>{const [type,team,value,game_status,minute]=e.split('/');return {type,team,value,game_status,minute,type_id:({Goal:'1',Corner:'2','Yellow card':'4','End of the first half':'5','End of the match':'6'})[type]||'40'};});
+const famalicao=T('Corner/1/1/1/25:00 ; Corner/1/2/1/36:00 ; Goal/1/1/1/48:00 ; End of the first half/0/0/2/1-0 ; Corner/2/3/3/49:00 ; Corner/2/4/3/58:00 ; Corner/1/5/3/69:00 ; Goal/1/2/3/75:00 ; Goal/2/3/3/79:00 ; Corner/1/6/3/85:00 ; Goal/1/4/3/94:00 ; End of the match/0/0/255/3-1');
+const napoli=T('End of the first half/0/0/2/0-0 ; Goal/2/1/3/46:00 ; Goal/1/2/3/52:00 ; Yellow card/1/1/3/73:00 ; Yellow card/2/2/3/92:00 ; End of the match/0/0/255/1-1 ; Yellow card/2/3/3/94:00');
+test('markets with a minute in their name settle from the timeline',()=>{
+ const run=(timeline,score,half,market,selection,special_value='')=>rules.evaluate({market,selection,special_value,market_id:'7000',acceptance_type:'live',odd:2},{timeline,score,half})?.status||null;
+ const f=(m,s,v)=>run(famalicao,{home:3,away:1},{home:1,away:0},m,s,v),n=(m,s,v)=>run(napoli,{home:1,away:1},{home:0,away:0},m,s,v);
+ for(const [got,want] of [[f('RF-70Min','1'),'won'],[f('RF-50Min','X'),'lost'],[f('RF-75Min','1'),'won'],[f('RF-79Min','1'),'won'],[f('L/PG 50-60','Lart'),'lost'],[f('L/PG 50-60','Poshte'),'won'],[f('L/PG 75-79','Lart'),null],[f('L/PK 50-60','Lart'),'won'],[f('L/PK 36-48','Lart'),null],
+  [f('Goli i Dyte Shenohet perpara min. 50:00','Po'),'lost'],[f('Goli i Dyte i Pritesit perpara min. 70:00','Jo'),'won'],[f('Goli i Dyte i Udhetuesit perpara min. 80:00','Po'),'lost'],[f('Goli i Dyte Shenohet perpara min. 75:00','Po'),null],[f('Goli i Pare Shenohet perpara min. 50:00','Po'),'won'],[f('Shenon me shume korne','2'),'lost'],
+  [n('RF-50Min','1'),'lost'],[n('RF-46Min','2'),null],[n('RF-46Min','1'),'lost'],[n('Goli i Pare Shenohet perpara min. 40:00','Po'),'lost'],[n('Lart/Poshtë Kartona','Lart 3.5','3.5'),'lost'],[n('Dopio Shans ne P1','X2'),'won'],[n('L/PK 50-60','Lart'),null],[n('Menyra e Golit te 2-te','Gjuajtje'),null]])assert.equal(got,want);
+ assert(rules.dataMissing('Menyra e Golit te 2-te')&&rules.dataMissing('Lart/Poshte Gjuatje per Gol Pritesi')&&!rules.dataMissing('Goli i Pare Shenohet perpara min. 40:00'));
+});

@@ -521,7 +521,7 @@ async function betsPage(ctx,query){
   ctx.commit(tabs(TABS.map(([k,l])=>[k,l,address(k)]),selected)+`<section class="panel bf" aria-label="Filtrat e biletave"><div class="bf-top"><div class="period-tabs" role="group" aria-label="Periudha">${Object.entries(BET_PERIODS).map(([k,l])=>`<button type="button" data-bf-period="${k}">${l}</button>`).join('')}</div><button type="button" class="button bf-toggle" id="bfToggle" aria-expanded="false" aria-controls="bfGrid">${icon('sliders')}Filtrat</button></div>
     <div class="bf-dates" id="bfDates" hidden><label>Nga data<input type="date" data-bf="from" value="${esc(state.from||'')}"></label><label>Deri më<input type="date" data-bf="to" value="${esc(state.to||'')}"></label></div>
     <div class="bf-grid" id="bfGrid">${BET_FILTERS.map(field).join('')}</div><datalist id="betBranches"></datalist><datalist id="betLeagues"></datalist><datalist id="betMarkets"></datalist>
-    <div class="bf-chips" id="bfChips" hidden></div></section>`
+    <div class="bf-chips" id="bfChips" hidden></div></section>${stuck?'<div id="openMatches"></div>':''}`
     +panel(queue?'Radha e shqyrtimit':stuck?'Bileta të bllokuara':'Regjistri i biletave',queue?'Prano me një klikim ose dërgo ofertë pa dalë nga radha.':stuck?'Ndeshja ka mbaruar prej më shumë se 10 minutash, por bileta nuk është zbardhur. Vendos rezultatin me ikonat dhe bileta del nga lista.':'Shumat më poshtë janë për të gjitha biletat që përputhen me filtrat.',`<div class="bf-summary"><div id="betCount" role="status"></div><div class="bf-order"><select data-bf="dateBy" aria-label="Data sipas">${option('','Data: vendosja',state.dateBy)}${option('settled','Data: zbardhja',state.dateBy)}</select><select data-bf="sort" aria-label="Renditja">${Object.entries(BET_SORTS).map(([k,l])=>option(k,l,state.sort||(queue?'old':'new'))).join('')}</select></div></div><div id="betRows" class="${queue||stuck?'pending-queue':''}"></div><div class="bf-more" id="betMore" hidden></div>`));
   const kindText={prematch:'Prematch',live:'Live',mixed:'Live + Prematch',unknown:'—'},columns=betColumns();
   columns.splice(2,0,['LLOJI',b=>{const n=(b.selections||[]).length;return `${kindText[operatorTicketKind(b)]}<span class="subline">${b.system_size?'Sistem '+Number(b.system_size)+'/'+n:n===1?'Single':'Multi · '+n}</span>`;}]);
@@ -566,13 +566,25 @@ async function betsPage(ctx,query){
     else return;
     document.querySelectorAll('[data-bf]').forEach(el=>{if(el.dataset.bf!=='sort')el.value=state[el.dataset.bf]||'';});changed();
   });
+  // Matches the provider never closed: one typed score settles all their tickets.
+  async function openMatches(){
+    if(!stuck||!can('bets.settle'))return;let list;try{({matches:list}=await ctx.get('/api/operator/match-results'));}catch(_){return;}
+    if(!ctx.valid()||$('dialog').open)return;
+    const when=m=>m.start?m.start.slice(8,10)+'.'+m.start.slice(5,7)+'.'+m.start.slice(0,4)+' '+m.start.slice(11,16):'bileta e parë më '+date(m.placed);
+    $('openMatches').innerHTML=list.length?panel('Ndeshje pa rezultat ('+list.length+')','Shkruaje rezultatin një herë dhe motori zbardh të gjitha biletat e asaj ndeshjeje.',`<div class="match-results">${list.map((m,i)=>`<div class="match-result"><div><strong>${esc(m.home)} – ${esc(m.away)}</strong><small>${esc([m.league,when(m)].filter(Boolean).join(' · '))}</small></div><span>${number(m.tickets)} ${m.tickets===1?'biletë':'bileta'}</span><button type="button" class="button small" data-match="${i}">Vendos rezultatin</button></div>`).join('')}</div>`):'';
+    $('openMatches').querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>{const m=list[Number(b.dataset.match)],box=(name,label)=>`<label>${esc(label)}<input name="${name}" type="number" min="0" max="30" step="1" inputmode="numeric" ${name.startsWith('half')?'':'required'}></label>`;
+      showDialog('Rezultati i ndeshjes',`<form id="matchResult" class="match-form"><p class="form-note"><strong>${esc(m.home)} – ${esc(m.away)}</strong><br>${esc([m.league,when(m)].filter(Boolean).join(' · '))}</p><fieldset><legend>Rezultati final (90 minuta)</legend>${box('home',m.home)}${box('away',m.away)}</fieldset><fieldset><legend>Në pushim (nëse e di)</legend>${box('halfHome',m.home)}${box('halfAway',m.away)}</fieldset><p class="form-note">Vlen për ${number(m.tickets)} ${m.tickets===1?'biletë':'bileta'}: fituesit paguhen menjëherë. Kontrolloje rezultatin para se ta ruash. Kornet, kartonat dhe golashënuesit mbeten për t'u vendosur me dorë.</p><div class="dialog-actions"><button class="button primary">Ruaj dhe zbardh</button></div></form>`,'ZBARDHJA');
+      bindForm('matchResult',async f=>{const v=Object.fromEntries(f);await api('/api/operator/match-results','POST',{gameId:m.gameId,...v});$('dialog').close();notice(m.home+' – '+m.away+' '+v.home+'-'+v.away+': rezultati u ruajt, biletat po zbardhen.');for(const wait of [2500,9000])setTimeout(()=>{if(ctx.valid()&&!$('dialog').open){void load(Math.max(PAGE,bets.length));void openMatches();}},wait);});
+    });
+  }
+  void openMatches();
   // The red number beside Problem, kept current on every ticket tab.
   if(operate){
     const tab=document.querySelector('.tabs .tab:last-child');tab.classList.add('stop-tab');let last=null;
     const count=async()=>{
       try{const {count:n}=await ctx.get('/api/admin/bets/stuck');if(!ctx.valid())return;
         tab.classList.toggle('has-stuck',n>0);tab.innerHTML=STOP_ICON+'Problem'+(n?`<b>${number(n)}</b>`:'');tab.setAttribute('aria-label','Problem: '+n+' bileta të bllokuara');
-        if(stuck&&last!==null&&last!==n)void load(Math.max(PAGE,bets.length));last=n;
+        if(stuck&&last!==null&&last!==n){void load(Math.max(PAGE,bets.length));void openMatches();}last=n;
       }catch(_){}finally{if(ctx.valid())setTimeout(()=>{if(ctx.valid())void count();},20000);}
     };
     tab.innerHTML=STOP_ICON+'Problem';void count();

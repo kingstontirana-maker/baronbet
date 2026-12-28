@@ -133,6 +133,13 @@ add('corners','P','Shuma total e korneve','Kornerët e ndeshjes duhet të jenë 
 add('corners','P','Tek/Cift Korne','Shuma e kornerëve të ndeshjes: tek (Odd) ose çift (Even).','Odd ; Even');
 add('corners','P','45/90 Korne','Kush ka më shumë kornere në pushim dhe kush në fund.','1/2 ; 2/2');
 add('corners','P','Ne cilen pjese do behen me shume korne','Krahasohen kornerët e pjesës së parë me të dytën.','Pj2 ; Pj1');
+add('corners','L','Shenon me shume korne','Skuadra me më shumë kornere në gjithë ndeshjen. Kur janë të barabarta, vendos operatori.','2 ; 1');
+add('corners','L',['L/PK 50-60','L/PK 60-70'],'A goditet korner midis atyre minutave: Lart fiton me të paktën një. Vlen për çdo interval. Korneri pikërisht në minutën e kufirit e lë për operatorin, kur e ndryshon rezultatin.','Lart ; Poshte');
+add('order','L',['L/PG 10-20','L/PG 70-80'],'A ka gol midis atyre minutave: Lart fiton me të paktën një. Vlen për çdo interval. Goli pikërisht në minutën e kufirit e lë për operatorin, kur e ndryshon rezultatin.','Lart ; Poshte');
+add('order','L',['RF-50Min','RF-70Min'],'Rezultati në atë minutë. Vlen për çdo minutë. Goli pikërisht në atë minutë e lë për operatorin, kur e ndryshon rezultatin.','1 ; 2');
+add('order','L',['Goli i Pare Shenohet perpara min. 40:00','Goli i Dyte Shenohet perpara min. 80:00','Goli i Dyte i Pritesit perpara min. 70:00'],'Po fiton kur ai gol vjen para minutës së shkruar. Vlen për çdo minutë. Goli pikërisht në atë minutë mbetet për operatorin.','Po ; Jo');
+add('halves','L','Dopio Shans ne P1','Fiton kur pjesa e parë mbyllet me njërin nga dy rezultatet e zgjedhura. '+half1,'1X ; X2');
+add('order','L','Shenon gol gjate ndeshjes Lojtari','Fiton kur lojtari është te golashënuesit. Nëse nuk është, vendos operatori, sepse mund të mos ketë luajtur.','Danny Welbeck');
 add('corners','PL','Godet kornen e fundit','Skuadra që godet kornerin e fundit të ndeshjes.','2 ; 1');
 add('corners','P','Godet kornen e fundit ne Pj1','Skuadra që godet kornerin e fundit të pjesës së parë. '+half1,'1 ; 2');
 add('corners','L',['Godet kornen e dyte','Godet kornen e trete','Godet kornen e katert','Godet kornen e peste'],'Skuadra që godet kornerin me atë radhë. Nëse ai korner nuk goditet, mbetet për operatorin.','2 ; 1');
@@ -145,6 +152,8 @@ add('cards','P','Total Kartona','Të gjithë kartonat e ndeshjes kundrejt vijës
 add('cards','P','Total Kartona Pj1','Kartonat e pjesës së parë kundrejt vijës. '+half1,'Lart 0.5~0.5 ; Lart 1.5~1.5');
 add('cards','P',['Numri i sakte i Kartonave'],'Numri i saktë i kartonave të ndeshjes.'+redNote,'8 ; 2');
 add('cards','P',['Numri i sakte i Kartonave Pritesi','Numri i sakte i Kartonave Udhetuesi'],'Numri i saktë i kartonave të asaj skuadre.'+redNote,'0-1 ; 4+');
+add('cards','L','Lart/Poshtë Kartona','Të gjithë kartonat e ndeshjes kundrejt vijës.'+redNote,'Lart 2.5~2.5 ; Poshte 2.5~2.5');
+add('cards','P','Te dy ekipet marrin Kartona te Kuq','Po fiton kur secila skuadër merr të paktën një karton të kuq.','Po ; Jo');
 add('cards','P','Merr Karton te kuq','Po fiton kur ka të paktën një karton të kuq në ndeshje.','Po ; Jo');
 add('cards','P',['Pritesi kartona te kuq','Udhetuesi kartona te kuq'],'Po fiton kur ajo skuadër merr karton të kuq.','Jo ; Po');
 add('cards','P',['Kartona te kuq Pj1','Kartona te kuq udhetuesi Pj1'],'Po fiton kur ka karton të kuq në pjesën e parë. '+half1,'Po');
@@ -166,7 +175,8 @@ const plain=(...o)=>o.map(x=>[x]);
 const exactCorners=(from,to)=>lines(from,to,1,x=>[['Lart '+(x+.5),String(x+.5)],['Sakte '+x,''],['Poshte '+(x-.5),String(x-.5)]]);
 function liveOptions(name){
  const k=rules.key(name);let m;
- if(/^dopioshans/.test(k))return plain('1X','12','X2');
+ if(/^rf-/.test(k))return plain('1','X','2');if(/^l\/p[gk] /.test(k))return plain('Lart','Poshte');if(/kartona$/.test(k))return overUnder(1.5,7.5);if(k==='shenon me shume korne')return plain('1','2');
+ if(/^dopio ?shans/.test(k))return plain('1X','12','X2');
  if(k==='handikap aziatik')return asian(3);if(/^handikap aziatik pjesa/.test(k))return asian(1.5);
  if(/^sa gola do shenohen/.test(k))return overUnder(.5,7.5);if(/^nr-gola/.test(k))return plain('0 Gola','1 Gol','2 Gola','3+ Gola');
  if(/^handikap live/.test(k)){const l=name.match(/\((\d:\d)\)/)[1];return ['1','X','2'].map(x=>[x+' '+l,l]);}
@@ -180,7 +190,7 @@ function liveOptions(name){
 }
 // One row for every market name.
 const rows=list.flatMap(m=>m.group===G.none?[{...m}]:m.names.map(name=>{
- const live=m.where==='Live',options=/Lojtari/.test(name)?[['Emri i lojtarit']]:live?liveOptions(name):prematchOptions[rules.key(name)];
+ const live=m.where==='Live',options=/Lojtari/.test(name)?[['Emri i lojtarit']]:live?liveOptions(name):prematchOptions[rules.key(name)]||[['Po'],['Jo']];
  return {...m,names:m.live?[name,m.live]:[name],detail:{name,id:m.id||(live?'6000':'1'),live,placed:!!m.placed,options}};
 }));
 

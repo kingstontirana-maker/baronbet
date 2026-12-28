@@ -2,7 +2,7 @@
 // Accepted tickets whose match is over but which are still not settled, and why. Watches every
 // open selection: a match is over when the provider sent its final result, or when it is gone from
 // both the live and the upcoming offer after its start. It only reports; it never settles anything.
-const WAIT_MINUTES=10,WORKERS=4,RECHECK_MS=10*60000;
+const WAIT_MINUTES=10,WORKERS=4,RECHECK_MS=10*60000,MATCH_MS=150*60000;
 // One ticket appears once its match has been over for WAIT_MINUTES. Read against the current
 // statuses, so a ticket settled a moment ago is gone at once.
 const LEG=`x.ended_at IS NOT NULL AND datetime(x.ended_at)<=datetime('now','-${WAIT_MINUTES} minutes') AND (s.result_status='pending' OR x.whole=1)`;
@@ -41,7 +41,8 @@ module.exports=function({all,run,tx,verdict,offer,clock=Date.now}){
     // A match already known as gone is asked again only now and then, in case it comes back.
     if(place===undefined){const last=askedAt.get(id);place=old?.ended_at&&last&&clock()-last<RECHECK_MS?null:await offer(id);if(place!==null){askedAt.delete(id);askedAt.set(id,clock());if(askedAt.size>5000)askedAt.delete(askedAt.keys().next().value);}}
     if(place==='live')row.seen=1;
-    over=place===null?null:place==='';
+    // Until it is linked to its live match, a prematch match is simply absent while it is played.
+    over=place===null?null:place===''&&!(start&&s.acceptance_type!=='live'&&!row.seen&&clock()<start+MATCH_MS);
    }
    if(over===false){row.ended=null;row.exact=0;}
    else if(over&&!row.ended){row.ended=new Date(clock()).toISOString();row.exact=old&&row.seen&&!s.whole?1:0;}

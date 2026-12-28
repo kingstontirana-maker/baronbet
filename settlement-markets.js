@@ -70,7 +70,7 @@ const rule=(names,period,make,needs)=>{for(const n of [].concat(names))RULES[key
 rule('Dopio Shans',F,f=>chanceOf(f.ft));rule('DopioShans',F,f=>chanceOf(f.ft));
 rule('Gol/JoGol',F,f=>yesNo(both(f.ft)));
 rule(['Rezultati Pjesës së Parë'],H,f=>result(f.ht));rule('Rezultati Pjesës së Dytë',F,f=>result(f.sh));
-rule('Dopio Shans - Pjesa 1rë',H,f=>chanceOf(f.ht));rule('Dopio Shans - Pjesa 2të',F,f=>chanceOf(f.sh));
+rule('Dopio Shans ne P1',H,f=>chanceOf(f.ht));rule('Dopio Shans - Pjesa 1rë',H,f=>chanceOf(f.ht));rule('Dopio Shans - Pjesa 2të',F,f=>chanceOf(f.sh));
 rule('Fitore/Fitore - Pjesa 1rë',H,f=>noDraw(f.ht));rule('Fitore - Fitore Pjesa e 2të',F,f=>noDraw(f.sh));
 rule('Vendasi basti ndahet (Home no bet)',F,f=>s=>{const w=sideOf(s.selection);return w==='x'||w==='2'?winner(f.ft)==='1'?'void':w===winner(f.ft):null;});
 rule('Udhetuesi basti ndahet (Away no bet)',F,f=>s=>{const w=sideOf(s.selection);return w==='x'||w==='1'?winner(f.ft)==='2'?'void':w===winner(f.ft):null;});
@@ -136,12 +136,14 @@ rule('Ka Gol/Nuk ka gol 0-29',F,f=>s=>{const g=f.goals[0];if(g&&(!g.minute||g.mi
 // Goalscorers. A player who is not on the list may not have played at all, which the
 // provider does not say, so only a named scorer is settled.
 const player=pick=>f=>s=>{const goals=pick(f.goals),want=words(s.selection);return want.includes(' ')&&goals.some(g=>g&&g.player&&words(g.player)===want)?true:null;};
-rule('Shenon Gol Lojtari',F,player(g=>g),'goals');rule('Shenon golin e pare Lojtari',F,player(g=>[g[0]]),'goals');rule('Shenon golin e fundit Lojtari',F,player(g=>[g.at(-1)]),'goals');
+rule(['Shenon Gol Lojtari','Shenon gol gjate ndeshjes Lojtari'],F,player(g=>g),'goals');rule('Shenon golin e pare Lojtari',F,player(g=>[g[0]]),'goals');rule('Shenon golin e fundit Lojtari',F,player(g=>[g.at(-1)]),'goals');
 // Corners
 const C='corners';
 rule(['Rezultat final me Korne','Rezultat Final Korne'],F,f=>result(f.corners.ft),C);
 rule(['Rezultati i pjeses se pare Korne','Rezultati P1 Korne'],H,f=>result(f.corners.ht),C);
 rule('Handikap Aziatik Kornet',F,f=>s=>handicap(s,f.corners.ft),C);rule('Handika Aziatik Korne Pj1',H,f=>s=>handicap(s,f.corners.ht),C);
+// Whether equal corners lose or return the stake is not known, so a draw goes to the operator.
+rule('Shenon me shume korne',F,f=>s=>{const w=sideOf(s.selection),r=winner(f.corners.ft);return w&&(r!=='x'||w==='x')?w===r:null;},C);
 rule('Total Korne',F,f=>totalLine(total(f.corners.ft)),C);rule('Total Korne Pj1',H,f=>totalLine(total(f.corners.ht)),C);
 rule('Shuma total e korneve',F,f=>rangeOf(total(f.corners.ft)),C);rule('Tek/Cift Korne',F,f=>oddEven(total(f.corners.ft)),C);
 rule('45/90 Korne',F,f=>s=>htft(f.corners.ht,f.corners.ft,s.selection),C);
@@ -159,6 +161,8 @@ rule('Rezultat final me Kartona',F,f=>anyCount(f.cards.ft,result),K);rule('Rezul
 rule('Total Kartona',F,f=>anyCount(f.cards.ft,g=>totalLine(total(g))),K);rule('Total Kartona Pj1',H,f=>anyCount(f.cards.ht,g=>totalLine(total(g))),K);
 rule('Numri i sakte i Kartonave',F,f=>anyCount(f.cards.ft,g=>rangeOf(total(g))),K);
 rule('Numri i sakte i Kartonave Pritesi',F,f=>anyCount(f.cards.ft,g=>rangeOf(g.home)),K);rule('Numri i sakte i Kartonave Udhetuesi',F,f=>anyCount(f.cards.ft,g=>rangeOf(g.away)),K);
+rule('Lart/Poshtë Kartona',F,f=>anyCount(f.cards.ft,g=>totalLine(total(g))),K);
+rule('Te dy ekipet marrin Kartona te Kuq',F,f=>yesNo(f.cards.ft.red.home>0&&f.cards.ft.red.away>0),K);
 rule('Merr Karton te kuq',F,f=>yesNo(total(f.cards.ft.red)>0),K);
 rule('Pritesi kartona te kuq',F,f=>yesNo(f.cards.ft.red.home>0),K);rule('Udhetuesi kartona te kuq',F,f=>yesNo(f.cards.ft.red.away>0),K);
 rule('Kartona te kuq Pj1',H,f=>yesNo(total(f.cards.ht.red)>0),K);rule('Kartona te kuq udhetuesi Pj1',H,f=>yesNo(f.cards.ht.red.away>0),K);
@@ -183,14 +187,29 @@ function evaluateLiveHandicap(sel,f,period){
   return seen.every(x=>JSON.stringify(x)===JSON.stringify(seen[0]))?seen[0]:null;
 }
 
+// Markets with a minute in their name. The timeline gives whole minutes, so an event in the very
+// minute of the border could be on either side of it: then both answers must be the same.
+const sameEitherWay=(events,border,answer)=>{if(events.some(e=>!e.minute))return null;const sure=answer(events.filter(e=>!border(e))),wide=answer(events);return sure===wide?sure:null;};
+const NTH={pare:1,dyte:2,trete:3,katert:4,peste:5};
+function timed(market){
+  const k=key(market);let m;
+  if((m=k.match(/^rf-(\d+)min$/))){const at=+m[1];
+    return {period:F,needs:'goals',make:f=>s=>{const w=sideOf(s.selection);return w&&sameEitherWay(f.goals.filter(g=>minuteOf(g)<=at),g=>minuteOf(g)===at,l=>w===winner({home:l.filter(g=>g.team==='home').length,away:l.filter(g=>g.team==='away').length}));}};}
+  if((m=k.match(/^l\/p(g|k) (\d+)-(\d+)$/))){const from=+m[2],to=+m[3],corners=m[1]==='k';
+    return {period:F,needs:corners?C:'goals',make:f=>s=>{const o=overUnder({selection:s.selection,special_value:String(s.special_value??'').trim()||'0.5'});return o&&sameEitherWay((corners?f.corners.list:f.goals).filter(e=>minuteOf(e)>=from&&minuteOf(e)<=to),e=>minuteOf(e)===from||minuteOf(e)===to,l=>o.over?compare(l.length-o.line):compare(o.line-l.length));}};}
+  if((m=k.match(/^goli i (pare|dyte|trete|katert|peste)(?: i (pritesit|udhetuesit))? (?:shenohet )?perpara min\. ?(\d+):00$/))){const n=NTH[m[1]],team=m[2]&&(m[2]==='pritesit'?'home':'away'),at=+m[3];
+    return {period:F,needs:'goals',make:f=>s=>{const g=f.goals.filter(g=>!team||g.team===team)[n-1];return g&&(!g.minute||minuteOf(g)===at)?null:has(yes(s.selection),!!g&&minuteOf(g)<at);}};}
+  return null;
+}
+
 // Statistics the provider never sends after the match.
-const NO_DATA=/faull|offside|goditje|gjuajtje|rivenie|r\. anesore|penall|autogol|zevendes|perpara|kualifikohet|shtese|metoda e fitores|menyra e fitores/;
+const NO_DATA=/faull|offside|goditje|gjuajtje|rivenie|r\. anesore|penall|autogol|zevendes|gjuatje|gol perpara|kualifikohet|shtese|metoda e fitores|menyra e (?:fitores|golit)/;
 const dataMissing=market=>NO_DATA.test(norm(market));
 function find(sel){
   const live=liveHandicap(sel);if(live)return {period:live,live:true};
   if(String(sel.market_id)==='6663')return RULES[key('Pjesa pare / Pjesa dyte')];
   if(String(sel.market_id)==='6660')return null; // the live last corner has its own rule in server.js
-  return Object.hasOwn(RULES,key(sel.market))?RULES[key(sel.market)]:null;
+  return Object.hasOwn(RULES,key(sel.market))?RULES[key(sel.market)]:timed(sel.market);
 }
 
 // ---- Facts from the provider's timeline ----
