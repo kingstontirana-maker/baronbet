@@ -131,3 +131,10 @@ body.competition-fullscreen .sb-model .sb-table th.sb-search-head{background:#ff
 #betRows{transition:opacity .15s}#betRows.is-loading{opacity:.55}.bf-more{display:flex;align-items:center;justify-content:center;gap:16px;padding:16px;border-top:1px solid var(--line);font-size:12px;color:#596b64}
 @media(max-width:1250px){.bf-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:760px){.bf{padding:14px}.bf-top{align-items:stretch}.bf .period-tabs{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.bf .period-tabs::-webkit-scrollbar{display:none}.bf .period-tabs button{flex:none;font-size:12px}.bf-toggle{display:inline-flex}.bf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bf-grid:not(.open)>.bf-field:nth-child(n+3){display:none}.bf-field input,.bf-field select,.bf-dates input{height:42px;font-size:16px}.bf-dates label{flex:1;width:auto;min-width:0}.bf-summary{padding:12px 14px}.bf-order{width:100%}.bf-order select{flex:1;min-width:0;height:40px}}
+/* Problem tab: accepted tickets whose match is over but which are not settled */
+.stop-icon{width:16px;height:16px;flex:none;fill:currentColor}.stop-icon path+path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round}
+.tabs .stop-tab{display:inline-flex;align-items:center;gap:7px}.stop-tab .stop-icon{color:#d23636}body .tabs .tab.stop-tab.has-stuck{color:#c62f2f}body .tabs .tab.stop-tab.has-stuck.active{border-color:#c62f2f}
+.stop-tab b{margin:-4px 0;min-width:20px;padding:2px 6px;border-radius:10px;background:#d23636;color:#fff;font-size:11px;line-height:16px;text-align:center}
+.stuck-ticket{align-items:flex-start}.stuck-leg{margin-top:12px;padding:10px 14px;border-left:3px solid #d23636;border-radius:0 6px 6px 0;background:#fdf4f3}
+.stuck-match{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}.stuck-match small{color:#7c8791;font-size:12px}
+.stuck-pick{margin-top:5px;font-size:12px;color:#5b6b66}.stuck-why{display:flex;align-items:center;gap:7px;margin:8px 0 0;font-size:12.5px;font-weight:600;color:#b32a2a}

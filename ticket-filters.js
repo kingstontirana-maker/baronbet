@@ -1,4 +1,5 @@
 'use strict';
+const {STUCK,LEG}=require('./stuck-tickets');
 // Every filter of the tickets page, turned into SQL. The page shows a part of the tickets at a
 // time, so filtering and totals are computed here over all of them, never in the browser.
 const fail=message=>{throw Object.assign(Error(message),{status:400});};
@@ -20,7 +21,7 @@ function ticketFilter(query,branches){
  const where=[],params=[],text=key=>{const v=query[key];return typeof v==='string'?v.trim().slice(0,120):'';};
  const add=(sql,...values)=>{where.push('('+sql+')');params.push(...values);};
  const choice=(key,options)=>{const v=text(key);if(!v)return;if(!Object.hasOwn(options,v))fail('Filtër i pavlefshëm: '+key+'.');add(options[v]);};
- const status=text('status');if(status)add('b.status=?',STATUSES.includes(status)?status:'');
+ const status=text('status');if(status==='stuck')add(STUCK);else if(status)add('b.status=?',STATUSES.includes(status)?status:'');
  const q=text('q');if(q)add([like('b.ticket_code'),like('u.username'),'CAST(b.id AS TEXT)=?'].join(' OR '),pattern(q),pattern(q),q.replace(/^t-/i,''));
  const branch=text('branch');if(branch)add(`EXISTS(SELECT 1 FROM users a WHERE a.id IN (b.agent_id,b.manager_id,b.supermanager_id,b.senior_id,b.administrator_id,b.partner_id) AND ${like('a.username')} AND ${branches.sql})`,pattern(branch),...branches.params);
  choice('kind',KINDS);choice('form',FORMS);choice('decision',DECISIONS);
@@ -42,9 +43,12 @@ function mount(app,{all,get,guard,scope}){
   const s=scope(req.user,'b.user_id'),f=ticketFilter(req.query,branches(req.user)),params=[...s.params,...f.params],from=`FROM bets b JOIN users u ON u.id=b.user_id WHERE ${s.sql} AND ${f.sql}`;
   const bets=all(`SELECT b.*,u.username ${from} ORDER BY ${f.order} LIMIT ? OFFSET ?`,[...params,f.limit,f.offset]),legs=new Map(bets.map(b=>[Number(b.id),[]]));
   if(bets.length)for(const row of all(`SELECT *,game_id AS gameId,home_team AS home,away_team AS away FROM bet_selections WHERE bet_id IN (${bets.map(()=>'?').join(',')}) ORDER BY id`,bets.map(b=>b.id)))legs.get(Number(row.bet_id)).push(row);
+  // Which selections hold a ticket back, and why.
+  if(req.query.status==='stuck'&&bets.length)for(const x of all(`SELECT s.bet_id,x.* FROM stuck_selections x JOIN bet_selections s ON s.id=x.selection_id WHERE ${LEG} AND s.bet_id IN (${bets.map(()=>'?').join(',')})`,bets.map(b=>b.id))){const l=legs.get(Number(x.bet_id)).find(s=>Number(s.id)===Number(x.selection_id));if(l)l.stuck={reason:x.reason,score:x.score,since:x.exact?x.ended_at:null,whole:!!x.whole};}
   const sums=get(`SELECT COUNT(*) total,COALESCE(SUM(b.stake),0) stake,COALESCE(SUM(b.potential_win),0) win,COALESCE(SUM(b.payout),0) payout ${from}`,params);
   res.json({bets:bets.map(b=>({...b,selections:legs.get(Number(b.id))})),...sums});
  }));
+ app.get('/api/admin/bets/stuck',...guard('bets.view',(req,res)=>{const s=scope(req.user,'b.user_id');res.json({count:Number(get(`SELECT COUNT(*) n FROM bets b WHERE ${s.sql} AND ${STUCK}`,s.params).n)});}));
  // Suggestions for the text filters and the sports that really have tickets.
  app.get('/api/admin/bets/options',...guard('bets.view',(req,res)=>{
   const s=scope(req.user,'b.user_id'),a=branches(req.user),column=(name,limit)=>all(`SELECT s.${name} v FROM bet_selections s JOIN bets b ON b.id=s.bet_id WHERE ${s.sql} AND s.${name}<>'' GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT ${limit}`,s.params).map(r=>r.v);

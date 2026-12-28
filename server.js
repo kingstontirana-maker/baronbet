@@ -792,6 +792,15 @@ async function selectionVerdict(sel){
   const reason=marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë':marketFamily(sel)==='unknown'?'Market pa rregull':/lojtar/i.test(sel.market)?'Lojtari nuk është te golashënuesit: kontrollo nëse ka luajtur':marketRules.isLiveHandicap(sel)?'Rezultati në momentin e bastit nuk është ruajtur':'Të dhënat nuk e provojnë rezultatin';
   return {finished,score:final,half,outcome,reason};
 }
+// Where the provider still offers a match: 'live', 'prematch', '' when nowhere, null without an answer.
+async function matchOffer(gameId){
+  let answered=true;
+  for(const place of ['live','prematch']){
+    try{const r=await proxy('/ajax/'+place+'game/'+encodeURIComponent(gameId)),data=r.status===200?JSON.parse(r.text):null;if(!Array.isArray(data))answered=false;else if(data.flat(Infinity).length)return place;}
+    catch(_){answered=false;}
+  }
+  return answered?'':null;
+}
 let settlementRunning=false,settlementCursor=0;
 async function settleAcceptedBets(){
   if(settlementRunning)return;
@@ -967,6 +976,8 @@ async function start(){
   const selectionStatus=require('./selection-status')({all,get,run,tx,now,money});
   require('./settlement-catalog').mount(app,centerAuth,(sel,m)=>evaluateSelection(sel,m.stats||=buildStats(m.timeline,m.score),{finished:true,score:m.score},m.timeline));
   require('./settlement-check')({all,verdict:selectionVerdict}).mount(app,centerAuth);
+  const stuckTickets=require('./stuck-tickets')({all,run,tx,verdict:selectionVerdict,offer:matchOffer}),scanStuck=()=>stuckTickets.scan().catch(e=>console.error('Stuck tickets:',e.message));
+  setTimeout(scanStuck,15000).unref();setInterval(scanStuck,60000).unref();
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));
   const ticketAcceptance=require('./ticket-acceptance').createAcceptance({run,get,all,tx,now,money});
   // Live safety delay: a qualifying live ticket is accepted only if, after the delay, every
