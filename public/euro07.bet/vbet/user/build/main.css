@@ -1017,4 +1017,6 @@ html.poker-open,html.poker-open body{overflow:hidden}
    turns the provider's flat green into middle grey, which hard-light leaves out: only the texts,
    the ball, the clock and the attack zones stay on the photo. */
 .live-tracker-wrap.football-pitch-only{aspect-ratio:1520/684;background:#1d5a12 url('/assets/pitch/football.webp') center/100% 100% no-repeat;isolation:isolate}
-.pitch-live{position:absolute;left:4.37%;top:2.47%;width:91.31%;height:91.37%;overflow:hidden;mix-blend-mode:hard-light;filter:grayscale(1) brightness(1.27) contrast(2)}.football-pitch-only .live-match-tracker{background:transparent}
+.pitch-live{position:absolute;left:4.37%;top:2.47%;width:91.31%;height:91.37%;overflow:hidden;mix-blend-mode:hard-light;filter:grayscale(1) brightness(1.27) contrast(2);opacity:0;transition:opacity .3s}.pitch-live.ready{opacity:1}/* Same scheme as the provider's page: in our dark one the browser paints the frame white wherever it is not drawn. */
+.live-match-tracker{color-scheme:light}
+.football-pitch-only .live-match-tracker{background:transparent}

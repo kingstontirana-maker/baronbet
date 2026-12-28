@@ -380,6 +380,9 @@ function renderLiveMarketPanel(game, groups, loading=false, error=''){
   }else target.innerHTML=panelHtml;
   bindLiveDetail();
 }
+// Until the provider's page is there the browser may paint its frame white: only our pitch shows
+// meanwhile, and the live layer fades in over it.
+document.addEventListener('load',e=>{const layer=e.target.closest?.('.pitch-live');if(layer)setTimeout(()=>layer.classList.add('ready'),500);},true);
 let pitchResizeObserver=null;
 function sizeLivePitch(){
   if(pitchResizeObserver)pitchResizeObserver.disconnect();
