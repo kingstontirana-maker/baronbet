@@ -157,7 +157,7 @@ function rememberEventIdentities(games){
   if(Number(get('SELECT changes() n').n))changed=true;
   if(changed)saveDb();
 }
-let matchLinks=null,matchResults=null;
+let matchLinks=null,matchResults=null,matchDiary=null;
 async function feedGames(){
   const [live,pre]=await Promise.allSettled([proxy('/ajax/livegames?market_type=1'),proxy('/ajax/prematchgames24hour')]);
   const out=[]; for(const x of [live,pre]) if(x.status==='fulfilled'&&x.value.status>=200&&x.value.status<300){try{const d=JSON.parse(x.value.text);if(Array.isArray(d))out.push(...d)}catch(_){}}
@@ -169,6 +169,7 @@ async function feedGames(){
   if(live.status==='fulfilled'&&live.value.status===200){try{const rows=JSON.parse(live.value.text);if(Array.isArray(rows)&&rows.length)out.liveIds=new Set(rows.map(g=>String(g.id??g.game_id)));}catch(_){}}
   rememberEventIdentities(out);
   if(typeof matchLinks!=='undefined'&&matchLinks)try{matchLinks.look(out);}catch(e){console.error('Match links:',e.message);}
+  if(typeof matchDiary!=='undefined'&&matchDiary)try{matchDiary.remember(out);}catch(e){console.error('Match diary:',e.message);}
   if(typeof competitions!=="undefined"&&competitions)competitions.remember(out);
   return out;
 }
@@ -984,9 +985,12 @@ async function start(){
   matchLinks=require('./match-links')({all,get,run,tx});
   const stuckTickets=require('./stuck-tickets')({all,run,tx,verdict:selectionVerdict,offer:matchOffer}),scanStuck=()=>stuckTickets.scan().catch(e=>console.error('Stuck tickets:',e.message));
   matchResults=require('./match-results')({all,get,run,tx,now});
+  matchDiary=require('./match-diary')({all,get,run,tx,now,waiting:matchResults.waiting,timeline:fetchTimeline});
   // A result reaches every ticket of the match, so an operator limited to some partners cannot give one.
   const resultAuth=(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')&&(req.user.role==='center'||!access.delegatedPartners(req.user.id).length)?next():jsonError(res,403,'Permission denied.'));
   app.get('/api/operator/match-results',resultAuth,(req,res)=>res.json({matches:matchResults.waiting()}));
+  app.get('/api/operator/match-results/diary',resultAuth,async(req,res)=>{try{res.json({matches:await matchDiary.candidates(req.query.gameId,String(req.query.q||'').slice(0,80))});}catch(e){jsonError(res,e.status||400,e.message);}});
+  app.post('/api/operator/match-results/diary',resultAuth,async(req,res)=>{try{const done=await matchDiary.link(req.user,req.body);res.json(done);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match diary:',e.message));}catch(e){jsonError(res,e.status||400,e.message);}});
   app.post('/api/operator/match-results',resultAuth,(req,res)=>{try{const done=matchResults.save(req.user,req.body);res.json(done);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match result:',e.message));}catch(e){jsonError(res,e.status||400,e.message);}});
   setTimeout(scanStuck,15000).unref();setInterval(scanStuck,60000).unref();
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));

@@ -56,4 +56,4 @@ module.exports=function({all,get,run,tx,clock=Date.now}){
  }
  return {look,liveId:id=>get('SELECT live_id FROM match_links WHERE game_id=?',[String(id)])?.live_id||null};
 };
-Object.assign(module.exports,{findLive,alike,team});
+Object.assign(module.exports,{findLive,alike,team,COMMON});
