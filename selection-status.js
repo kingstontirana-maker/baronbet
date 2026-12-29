@@ -1,8 +1,8 @@
 'use strict';
-const systemBets=require('./system-bets');
-module.exports=function({all,get,run,tx,now,money}){
+const systemBets=require('./system-bets'),{confirm}=require('./manual-check');
+module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
  if(!all('PRAGMA table_info(bet_selections)').some(c=>c.name==='manual_result'))run('ALTER TABLE bet_selections ADD COLUMN manual_result TEXT');
- function update(betId,selectionId,status,actor){
+ function update(betId,selectionId,status,actor,notes=[],confirmed=null){
   if(!['won','pending','lost','void','half_won','half_lost'].includes(status))throw Error('Status i pavlefshëm.');
   return tx(()=>{
    const bet=get('SELECT * FROM bets WHERE id=?',[betId]);
@@ -24,6 +24,7 @@ module.exports=function({all,get,run,tx,now,money}){
      payout=complete&&ticketStatus!=='lost'?money(Number(bet.stake)*money(selections.reduce((n,s)=>n*factor(s),1))):0;
     }
     adjustment=money(payout-Number(bet.payout||0));
+    confirm({notes,confirmed,payout,adjustment});
     if(adjustment){
      const user=get('SELECT balance FROM users WHERE id=?',[bet.user_id]);
      const balance=money(Number(user.balance)+adjustment);
@@ -36,6 +37,6 @@ module.exports=function({all,get,run,tx,now,money}){
    return {status,ticketStatus,payout,adjustment};
   });
  }
- function mount(app,guard){app.post('/api/operator/tickets/:id/selections/:selectionId/status',guard,(req,res)=>{try{res.json({ok:true,...update(Number(req.params.id),Number(req.params.selectionId),req.body.status,req.user)});}catch(e){res.status(400).json({error:e.message});}});}
+ function mount(app,guard){app.post('/api/operator/tickets/:id/selections/:selectionId/status',guard,async(req,res)=>{try{const id=Number(req.params.id),leg=Number(req.params.selectionId),notes=await check(id,leg,req.body.status);res.json({ok:true,...update(id,leg,req.body.status,req.user,notes,req.body.confirm)});}catch(e){res.status(e.status||400).json({error:e.message,code:e.code,payout:e.payout});}});}
  return {update,mount};
 };

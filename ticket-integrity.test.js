@@ -4,14 +4,17 @@ const assert=require('node:assert/strict');
 const fs=require('fs'),os=require('os'),path=require('path'),net=require('net'),http=require('http'),crypto=require('crypto');
 const {spawn}=require('child_process');
 
+// Settling by hand, as the page does it: the amount is read back before money moves.
+const byHand=api=>async(url,token,status)=>{const ask=await api(url,token,'POST',{status},null);if(ask.code!=='RESULT_CONFIRM'){assert(ask.ok,JSON.stringify(ask));return ask;}return api(url,token,'POST',{status,confirm:ask.payout});};
 test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'euro97-integrity-'));
  // Live provider fixture: one "Home" price per game, movable during the test.
- const feed={down:false,suspended:null},corners={111:'2,1,1,501,1,09:00;',112:'2,1,1,501,1,09:00;'},scores={111:'0-0',112:'0-0',108:'0-0',109:'0-0',110:'0-0'},odds={111:2,112:2,108:2,109:2,110:2,105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
+ const feed={down:false,ended:false,suspended:null},corners={111:'2,1,1,501,1,09:00;',112:'2,1,1,501,1,09:00;'},scores={111:'0-0',112:'0-0',108:'0-0',109:'0-0',110:'0-0'},odds={111:2,112:2,108:2,109:2,110:2,105:2,106:2,107:2,100:2,101:1.55,102:1.37,103:1.91,104:3};
  const games=Object.keys(odds).map(id=>({id,current_minute:'10:00',sport_id:scores[id]?1:undefined,game_api_id:id,league_id:700,league:'Fixture League'}));
  const provider=http.createServer((req,res)=>{
   res.setHeader('Content-Type','application/json');
   const detail=req.url.match(/^\/ajax\/livegame\/(\d+)/);
+  if(feed.ended&&/^\/ajax\/(?:live|prematch)game\//.test(req.url))return res.end('[]');
   if(detail&&feed.down){res.statusCode=500;return res.end('oops');}
   if(detail&&feed.suspended===detail[1])return res.end(JSON.stringify([{id:null,odd:null,market_id:null,home_team:'A',away_team:'B'}]));
   res.end(JSON.stringify(detail?[{id:detail[1]+'01',market_option_id:detail[1]+'01',odd:odds[detail[1]],market_id:'1',market_option:'Home',market:detail[1]==='111'?'Lart/Poshtë Korne':'Fulltime Result',...(scores[detail[1]]?{home_team:'A'+detail[1],away_team:'B',result:scores[detail[1]],current_minute:'31:00',api_status:1,result_list:scores[detail[1]]==='1-0'?'1,1,1,77,1,31:00;40,1,1,4077,1,Broja;':corners[detail[1]]??''}:{})}]:games));
@@ -25,7 +28,7 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  for(let i=0;i<300;i++){if(child.exitCode!==null)throw Error(output);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));if(i===299)throw Error('Startup timeout: '+output);}
  async function api(url,token,method='GET',body,expected=200){
   const response=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(url==='/api/bets'||url.endsWith('/credit')?{'Idempotency-Key':crypto.randomUUID()}:{})},body:body===undefined?undefined:JSON.stringify(body)});
-  const data=await response.json();assert.equal(response.status,expected,`${method} ${url}: ${JSON.stringify(data)}`);return data;
+  const data=await response.json();if(expected!==null)assert.equal(response.status,expected,`${method} ${url}: ${JSON.stringify(data)}`);return data;
  }
  const login=async(username,password='Fixture-password!')=>(await api('/api/auth/login',null,'POST',{username,password})).token;
  const root=await login('center','Test-only-root-917!');
@@ -119,27 +122,27 @@ test('ticket integrity: odds, payouts and the live safety delay',async t=>{
  await t.test('settled payout equals the potential win shown on the ticket',async()=>{
   const {betId,potentialWin,totalOdds}=await place([101,102,103]);
   assert.deepEqual([totalOdds,potentialWin],[4.06,40.6]); // 1.55 x 1.37 x 1.91 = 4.0558...
-  await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{});
+  await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{});feed.ended=true;
   const before=await balance();
-  for(const s of (await ticket(betId)).selections)await api(`/api/operator/tickets/${betId}/selections/${s.id}/status`,op,'POST',{status:'won'});
+  for(const s of (await ticket(betId)).selections)await byHand(api)(`/api/operator/tickets/${betId}/selections/${s.id}/status`,op,'won');
   const b=await ticket(betId);
   assert.equal(b.status,'won');assert.equal(b.payout,40.6,'not the unrounded 40.56');
-  assert.equal(Math.round((await balance()-before)*100)/100,40.6);
+  assert.equal(Math.round((await balance()-before)*100)/100,40.6);feed.ended=false;
  });
 
  await t.test('manual "won" is computed from the selections and refuses a lost leg',async()=>{
   const {betId}=await place([101,102,103]);
-  await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{});
+  await api(`/api/operator/tickets/${betId}/accept`,op,'POST',{});feed.ended=true;
   const [first]=(await ticket(betId)).selections;
-  await api(`/api/operator/tickets/${betId}/selections/${first.id}/status`,op,'POST',{status:'lost'});
+  await byHand(api)(`/api/operator/tickets/${betId}/selections/${first.id}/status`,op,'lost');
   // The selection correction already settled the ticket as lost; a center "won" correction
   // must go through the selections, not overwrite them.
   const refused=await api(`/api/operator/tickets/${betId}/settle`,root,'POST',{status:'won'},400);
   assert.match(refused.error,/përzgjedhje të humbur/);
-  await api(`/api/operator/tickets/${betId}/selections/${first.id}/status`,op,'POST',{status:'pending'});
-  const settled=await api(`/api/operator/tickets/${betId}/settle`,op,'POST',{status:'won'});
+  await byHand(api)(`/api/operator/tickets/${betId}/selections/${first.id}/status`,op,'pending');
+  const settled=await byHand(api)(`/api/operator/tickets/${betId}/settle`,op,'won');
   assert.equal(settled.payout,40.6);
-  assert.ok((await ticket(betId)).selections.every(s=>s.result_status==='won'));
+  assert.ok((await ticket(betId)).selections.every(s=>s.result_status==='won'));feed.ended=false;
  });
 
  await t.test('live tickets are auto-accepted only after the safety delay re-check',async()=>{

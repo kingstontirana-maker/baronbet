@@ -53,6 +53,8 @@ body.center-workspace{--nav:#064b3b;--muted:#596b64;--line:#dce5e1;--green:#087f
 .center-workspace .tabs .tab{color:#596b64}
 .center-workspace .tabs .tab.active{color:#18704b;border-color:#15976c}
 .center-workspace .notice,.center-workspace .live-indicator{background:#e5f4eb;color:#18704b;border-color:#bfdfcd}
+/* Stays in view: a refused result is often pressed far down the list. */
+.center-workspace #message.error{position:sticky;top:12px;z-index:30}
 .center-workspace .notice.error,.center-workspace #dialogMessage{background:#fff1ef;color:#b34236;border-color:#efc8c1}
 .center-workspace .info-note{background:#edf5f1;color:#476657;border-color:var(--line)}
 .center-workspace .badge{background:#edf3ef;color:#476657;border-color:var(--line)}

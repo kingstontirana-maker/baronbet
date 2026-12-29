@@ -5,11 +5,13 @@ const fs=require('fs'),os=require('os'),path=require('path'),net=require('net');
 const {spawn}=require('child_process');
 const http=require('http');
 
+// Settling by hand, as the page does it: the amount is read back before money moves.
+const byHand=api=>async(url,token,status)=>{const ask=await api(url,token,'POST',{status},null);if(ask.code!=='RESULT_CONFIRM'){assert(ask.ok,JSON.stringify(ask));return ask;}return api(url,token,'POST',{status,confirm:ask.payout});};
 test('direct API: RBAC, hierarchy, limits, ledger, revocation and legacy isolation',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'euro97-auth-'));
   // Deterministic provider fixture; production handlers still validate server odds.
-  let invalidFeed=false,fixtureOdd=2;
-  const provider=http.createServer((req,res)=>{if(req.url==='/ajax/livestream/444'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({success:true,url:'https://example.com/live-player'}));return;}if(invalidFeed){res.setHeader('Content-Type','text/html');res.end('<!DOCTYPE html><h1>Provider unavailable</h1>');return;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify(req.url.startsWith('/ajax/livegame/')?[{stream_id:444,id:'50101',market_option_id:'101',odd:fixtureOdd,market_id:'1',market_option:'Home',market:'Fulltime Result'}]:[{id:'100',current_minute:'10:00',game_api_id:'100',league_id:700,league:'Fixture League'},...Array.from({length:12},(_,i)=>({id:String(200+i),league_id:700,league:'Fixture League'})),{id:'999',league_id:701,league:'Other League'}]));});
+  let invalidFeed=false,ended=false,fixtureOdd=2;
+  const provider=http.createServer((req,res)=>{if(req.url==='/ajax/livestream/444'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({success:true,url:'https://example.com/live-player'}));return;}if(invalidFeed){res.setHeader('Content-Type','text/html');res.end('<!DOCTYPE html><h1>Provider unavailable</h1>');return;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify(ended&&/^\/ajax\/(?:live|prematch)game\//.test(req.url)?[]:req.url.startsWith('/ajax/livegame/')?[{stream_id:444,id:'50101',market_option_id:'101',odd:fixtureOdd,market_id:'1',market_option:'Home',market:'Fulltime Result'}]:[{id:'100',current_minute:'10:00',game_api_id:'100',league_id:700,league:'Fixture League'},...Array.from({length:12},(_,i)=>({id:String(200+i),league_id:700,league:'Fixture League'})),{id:'999',league_id:701,league:'Other League'}]));});
   await new Promise(r=>provider.listen(0,'127.0.0.1',r));
   const socket=net.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));const port=socket.address().port;await new Promise(r=>socket.close(r));
   const startServer=()=>spawn(process.execPath,['server.js'],{cwd:__dirname,env:{...process.env,PORT:String(port),DB_FILE:path.join(dir,'test.db'),CENTER_PASSWORD:'Test-only-root-917!',DISABLE_UPSTREAM:'true',VBET_BASE:'http://127.0.0.1:'+provider.address().port},stdio:['ignore','pipe','pipe']});
@@ -21,7 +23,7 @@ test('direct API: RBAC, hierarchy, limits, ledger, revocation and legacy isolati
   async function api(url,token,method='GET',body,expected=200,key){
     if(url==='/api/bets'&&!key)key=require('crypto').randomUUID();
     const response=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(key?{'Idempotency-Key':key}:{})},body:body===undefined?undefined:JSON.stringify(body)});
-    const data=await response.json();assert.equal(response.status,expected,`${method} ${url}: ${JSON.stringify(data)}`);return data;
+    const data=await response.json();if(expected!==null)assert.equal(response.status,expected,`${method} ${url}: ${JSON.stringify(data)}`);return data;
   }
   const login=async(username,password='Fixture-password!')=>(await api('/api/auth/login',null,'POST',{username,password})).token;
   let root=await login('center','Test-only-root-917!');
@@ -207,15 +209,16 @@ test('direct API: RBAC, hierarchy, limits, ledger, revocation and legacy isolati
     await api('/api/accounts/'+a.partner.id+'/limits',root,'PUT',{max_bet:20});
     await api('/api/operator/tickets/'+bet.betId+'/accept',root,'POST',{});
     await api('/api/operator/tickets/'+bet.betId+'/accept',root,'POST',{},400);
-    await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'won'});
-    await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'won'});
+    assert.equal((await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'won'},409)).code,'RESULT_CONFLICT','not while the match is played');ended=true;const settle=byHand(api);
+    await settle('/api/operator/tickets/'+bet.betId+'/settle',root,'won');
+    await settle('/api/operator/tickets/'+bet.betId+'/settle',root,'won');
     assert.equal((await api('/api/me',a.user.token)).user.balance,210,'same status must not pay twice');
-    await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'lost'});
+    await settle('/api/operator/tickets/'+bet.betId+'/settle',root,'lost');
     assert.equal((await api('/api/me',a.user.token)).user.balance,190,'correction reverses the previous payout');
-    await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'won'});
+    await settle('/api/operator/tickets/'+bet.betId+'/settle',root,'won');
     assert.equal((await api('/api/me',a.user.token)).user.balance,210);
     assert.equal((await api('/api/dashboard',a.admin.token)).ggr,-10);
-    assert.equal((await api('/api/dashboard?from=2099-01-01',a.admin.token)).totalBets,0);
+    assert.equal((await api('/api/dashboard?from=2099-01-01',a.admin.token)).totalBets,0);ended=false;
   });
 
   await t.test('center acceptance configuration and automatic debit are scoped and idempotent',async()=>{
