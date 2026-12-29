@@ -638,6 +638,25 @@ function confirmedFirstHalf(timeline){
   return scores[0];
 }
 function isFirstHalfSelection(sel){if(marketRules.owns(sel))return marketRules.period(sel)==='first';return (providerMarket(sel)||namedGoalMarket(sel.market))?.period==='first';}
+function cornersTotal(sel,n){
+  const s=norm(sel.selection),odd=Number(sel.odd);
+  if(s.includes('sakte')||s.includes('exact')){const line=parseLine(sel.selection);if(line===null)return null;const ok=n===line;return {status:ok?'won':'lost',factor:ok?odd:0};}
+  const ou=parseOverUnder(sel.selection,sel.special_value); return ou?resultForTotal(n,ou.side,ou.line,odd):null;
+}
+// A selection held against a whole match at hand, and what it needs to know about that match.
+function evaluateTyped(sel,timeline){
+  const score=isFirstHalfSelection(sel)?confirmedFirstHalf(timeline):finalScoreOf(timeline,null).score;
+  return score?evaluateSelection(sel,buildStats(timeline,score),null,timeline):null;
+}
+function selectionNeeds(sel){
+  const own=marketRules.needs(sel);if(own)return own;
+  const family=marketFamily(sel),out=[];
+  if(['corners_total','nth_corner','last_corner','race_corners'].includes(family))out.push('corners');
+  if(['nth_corner','last_corner','race_corners'].includes(family))out.push('order');
+  if(['first_goal','second_goal','nth_goal'].includes(family))out.push('goals');
+  if(/second_half|both_halves/.test(family)||((providerMarket(sel)||namedGoalMarket(sel.market))?.period||'full')!=='full')out.push('half');
+  return out;
+}
 function evaluateSelection(sel,stats,game,timeline){
   const family=marketFamily(sel), s=norm(sel.selection), odd=Number(sel.odd);
   if(!Number.isFinite(odd)||odd<=1)return null;
@@ -646,6 +665,13 @@ function evaluateSelection(sel,stats,game,timeline){
   if(marketRules.owns(sel)){
     const done=finalishTimeline(timeline,game);
     return marketRules.evaluate(sel,{timeline,score:done?finalScoreOf(timeline,game)?.score||null:null,half:confirmedFirstHalf(timeline)});
+  }
+  // Corner totals typed by a person say how many, not in what order.
+  const typed=(timeline||[]).find(e=>e.type_id==='typed')?.corners;
+  if(typed&&['corners_total','nth_corner','last_corner','race_corners'].includes(family)){
+    if(family!=='corners_total'||!finalishTimeline(timeline,game))return null;
+    const g=typed[{full:'ft',first:'ht',second:'sh'}[(providerMarket(sel)||namedGoalMarket(sel.market))?.period||'full']];
+    return g?cornersTotal(sel,g.home+g.away):null;
   }
   // No corner in the whole match means the provider did not follow corners there.
   if(['corners_total','nth_corner','last_corner','race_corners'].includes(family)&&!(timeline||[]).some(e=>String(e.type_id)==='2'))return null;
@@ -708,9 +734,7 @@ function evaluateSelection(sel,stats,game,timeline){
     const ok=n===Number(m[1]); return {status:ok?'won':'lost',factor:ok?odd:0};
   }
   if(family==='corners_total'){
-    const n=stats.homeCorners+stats.awayCorners;
-    if(s.includes('sakte')||s.includes('exact')){const line=parseLine(sel.selection);if(line===null)return null;const ok=n===line;return {status:ok?'won':'lost',factor:ok?odd:0};}
-    const ou=parseOverUnder(sel.selection,sel.special_value); return ou?resultForTotal(n,ou.side,ou.line,odd):null;
+    return cornersTotal(sel,stats.homeCorners+stats.awayCorners);
   }
   if(family==='btts'){
     const ok=stats.homeGoals>0&&stats.awayGoals>0, want=bttsChoice(sel.selection);
@@ -835,29 +859,27 @@ async function settleSelectionBatch(){
       for(const sel of selections){
         if(sel.manual_result==='pending'){evaluated.push(null);continue;}
         if(['won','lost','void','half_won','half_lost'].includes(sel.result_status)){evaluated.push({status:sel.result_status,factor:sel.result_status==='won'?Number(sel.odd):sel.result_status==='void'?1:sel.result_status==='half_won'?(Number(sel.odd)+1)/2:sel.result_status==='half_lost'?0.5:0});continue;}
-        if(marketFamily(sel)==='unknown')reportAnomaly('unknown-market:'+sel.market_id,'unknown_market','Market pa rregull zbardhjeje',{betId:Number(row.id),selectionId:Number(sel.id),marketId:sel.market_id,market:sel.market});
         if(sel.sport_id!=null&&String(sel.sport_id)!=='1')reportAnomaly('sport:'+sel.sport_id,'unsupported_sport','Sport pa zbardhje automatike',{betId:Number(row.id),sportId:sel.sport_id});
         const game=await fetchFinalGame(sel.game_id,gameCache);
         const identity=get('SELECT api_id,sport_id FROM event_identities WHERE game_id=?',[String(sel.game_id)]);
         if(identity?.sport_id&&String(identity.sport_id)!=='1'){evaluated.push(null);continue;}
         const apiId=String(identity?.api_id||game?.record?.game_api_id||game?.record?.api_id||sel.game_api_id||'');
-        if(apiId&&typeof platformAlerts!=='undefined')platformAlerts?.resolve('identity:'+sel.id);
         const timeline=await fetchTimeline(apiId);
         const halfScore=isFirstHalfSelection(sel)?confirmedFirstHalf(timeline):null;
-        if(!halfScore&&!finalishTimeline(timeline,game)){if(!apiId)reportAnomaly('identity:'+sel.id,'missing_timeline_identity','Mungon identiteti i timeline-it',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id});evaluated.push(null);continue;}
+        if(!halfScore&&!finalishTimeline(timeline,game)){evaluated.push(null);continue;} // alert-sweep.js reports the match once it is over
         const {timelineScore,score:finalScore}=finalScoreOf(timeline,game),score=halfScore||finalScore;
-        if(!score){reportAnomaly('score:'+sel.id,'invalid_final_score','Rezultat final i munguar ose kontradiktor',{betId:Number(row.id),gameId:sel.game_id,feedScore:game?.score,timelineScore});evaluated.push(null);continue;}
+        if(!score){if(row.status==='accepted')reportAnomaly('score:'+sel.id,'invalid_final_score','Rezultat final i munguar ose kontradiktor',{betId:Number(row.id),gameId:sel.game_id,feedScore:game?.score,timelineScore});evaluated.push(null);continue;}
         // Money moves only on data that agrees with itself and has stopped changing (settlement-guard.js).
         if(typeof settlementGuard!=='undefined'){
           if(!settlementGuard||String(identity?.sport_id??sel.sport_id??'')!=='1'){evaluated.push(null);continue;}
           const go=settlementGuard.ready(apiId,timeline,halfScore?'half':'full',matchStart(sel,apiId));
-          if(!go.ok){if(go.reason)reportAnomaly('held:'+sel.id,'settlement_held','Zbardhja u ndal për kontroll',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,reason:go.reason,score});evaluated.push(null);continue;}
+          if(!go.ok){if(go.reason&&row.status==='accepted')reportAnomaly('held:'+sel.id,'settlement_held','Zbardhja u ndal për kontroll',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,reason:go.reason,score});evaluated.push(null);continue;}
         }
         const stats=buildStats(timeline,score);
         const latest=get('SELECT * FROM bet_selections WHERE id=?',[sel.id]);
         if(latest?.manual_result){evaluated.push(null);continue;}
         const outcome=evaluateSelection(sel,stats,game,timeline);
-        if(!outcome){reportAnomaly('selection:'+sel.id,'settlement_unresolved','Market që nuk mund të zbardhet',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,marketId:sel.market_id,market:sel.market,selection:sel.selection,family:marketFamily(sel),reason:marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë: zbardhet me dorë':marketFamily(sel)==='unknown'?'Market pa rregull zbardhjeje':'Të dhënat e ndeshjes nuk e provojnë rezultatin',score});evaluated.push(null);continue;}
+        if(!outcome){if(row.status==='accepted')reportAnomaly('selection:'+sel.id,'settlement_unresolved','Market që nuk mund të zbardhet',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,marketId:sel.market_id,market:sel.market,selection:sel.selection,family:marketFamily(sel),reason:marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë: zbardhet me dorë':marketFamily(sel)==='unknown'?'Market pa rregull zbardhjeje':'Të dhënat e ndeshjes nuk e provojnë rezultatin',score});evaluated.push(null);continue;}
         tx(()=>{
           run("UPDATE bet_selections SET result_status=? WHERE id=? AND result_status='pending' AND EXISTS (SELECT 1 FROM bets WHERE bets.id=bet_selections.bet_id AND bets.status IN ('accepted','lost'))",[outcome.status,sel.id]);
           if(!Number(get('SELECT changes() n').n))return;
@@ -923,7 +945,11 @@ function providerPush(gameId,score,minute){
   try{onProviderPush(id);}catch(e){console.error('Provider push:',e.message);}
 }
 function scheduleUpstreamReconnect(){if(upstreamReconnectTimer)return;const delay=upstreamReconnectDelay;upstreamReconnectDelay=Math.min(upstreamReconnectDelay*2,15000);upstreamReconnectTimer=setTimeout(()=>{upstreamReconnectTimer=null;connectUpstream()},delay)}
-function connectUpstream(){if(upstreamSocket){try{upstreamSocket.close()}catch(_){}upstreamSocket=null}broadcastLiveStatus('connecting');try{const browserHeaders={Origin:BASE,Referer:BASE+'/vbet/user/src/','User-Agent':'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/153.0.0.0 Mobile Safari/537.36',Accept:'*/*','Accept-Language':'en-US,en;q=0.9'};upstreamSocket=ioClient(LIVE_SOCKET_URL,{path:'/socket.io',transports:['websocket'],upgrade:false,rememberUpgrade:false,reconnection:false,timeout:15000,forceNew:true,autoConnect:true,perMessageDeflate:false,transportOptions:{polling:{extraHeaders:browserHeaders},websocket:{extraHeaders:browserHeaders}},extraHeaders:browserHeaders});upstreamSocket.on('connect',()=>{upstreamConnected=true;upstreamReconnectDelay=1000;broadcastLiveStatus('connected');upstreamSocket.emit('connectToRoom',{room:'inplay'})});upstreamSocket.on('new-coefs',data=>{for(const d of Array.isArray(data)?data:[data])providerPush(d?.game_id??d?.game?.id,d?.current_result,d?.current_minute??d?.game_time);const out=competitions?competitions.filter.coefs(data):data;if(out)broadcastLive('coefs',out);});upstreamSocket.on('new-live-game',data=>{for(const d of Array.isArray(data)?data:[data?.game||data])providerPush(d?.id??d?.game_id,d?.result,d?.game_time??d?.current_minute);const out=competitions&&data&&typeof data==='object'&&!Array.isArray(data)?competitions.filter.games([data])[0]:data;if(out)broadcastLive('game',out);});upstreamSocket.on('delete-live-game',data=>{for(const d of Array.isArray(data)?data:[data])providerPush(d?.game?.id??d?.game_id??d?.id??(typeof d==='object'?null:d));broadcastLive('delete-game',data);});upstreamSocket.on('disconnect',()=>{reportAnomaly('live-socket','live_disconnected','Lidhja live me furnizuesin u ndërpre',{});upstreamConnected=false;broadcastLiveStatus('reconnecting');scheduleUpstreamReconnect()});upstreamSocket.on('connect_error',err=>{reportAnomaly('live-socket','live_connection_error','Lidhja live me furnizuesin dështoi',{error:String(err.message||err)});upstreamConnected=false;console.error('Live socket:',err&&err.message||err);broadcastLiveStatus('reconnecting');scheduleUpstreamReconnect()});upstreamSocket.on('error',err=>{upstreamConnected=false;console.error('Live socket error:',err&&err.message||err);broadcastLiveStatus('reconnecting')});}catch(_){upstreamConnected=false;broadcastLiveStatus('reconnecting');scheduleUpstreamReconnect()}}
+// A dropped connection comes back by itself within seconds: only one that stays down is a problem.
+let liveDown=null;const LIVE_DOWN_MS=60000;
+function liveLost(error){if(!liveDown)liveDown=setTimeout(()=>{liveDown=null;if(!upstreamConnected)reportAnomaly('live-socket','live_disconnected','Lidhja live me furnizuesin u ndërpre',error?{error}:{});},LIVE_DOWN_MS);}
+function liveBack(){clearTimeout(liveDown);liveDown=null;try{platformAlerts?.resolve('live-socket');}catch(e){console.error('Alert persistence:',e.message);}}
+function connectUpstream(){if(upstreamSocket){try{upstreamSocket.close()}catch(_){}upstreamSocket=null}broadcastLiveStatus('connecting');try{const browserHeaders={Origin:BASE,Referer:BASE+'/vbet/user/src/','User-Agent':'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/153.0.0.0 Mobile Safari/537.36',Accept:'*/*','Accept-Language':'en-US,en;q=0.9'};upstreamSocket=ioClient(LIVE_SOCKET_URL,{path:'/socket.io',transports:['websocket'],upgrade:false,rememberUpgrade:false,reconnection:false,timeout:15000,forceNew:true,autoConnect:true,perMessageDeflate:false,transportOptions:{polling:{extraHeaders:browserHeaders},websocket:{extraHeaders:browserHeaders}},extraHeaders:browserHeaders});upstreamSocket.on('connect',()=>{upstreamConnected=true;liveBack();upstreamReconnectDelay=1000;broadcastLiveStatus('connected');upstreamSocket.emit('connectToRoom',{room:'inplay'})});upstreamSocket.on('new-coefs',data=>{for(const d of Array.isArray(data)?data:[data])providerPush(d?.game_id??d?.game?.id,d?.current_result,d?.current_minute??d?.game_time);const out=competitions?competitions.filter.coefs(data):data;if(out)broadcastLive('coefs',out);});upstreamSocket.on('new-live-game',data=>{for(const d of Array.isArray(data)?data:[data?.game||data])providerPush(d?.id??d?.game_id,d?.result,d?.game_time??d?.current_minute);const out=competitions&&data&&typeof data==='object'&&!Array.isArray(data)?competitions.filter.games([data])[0]:data;if(out)broadcastLive('game',out);});upstreamSocket.on('delete-live-game',data=>{for(const d of Array.isArray(data)?data:[data])providerPush(d?.game?.id??d?.game_id??d?.id??(typeof d==='object'?null:d));broadcastLive('delete-game',data);});upstreamSocket.on('disconnect',()=>{upstreamConnected=false;liveLost();broadcastLiveStatus('reconnecting');scheduleUpstreamReconnect()});upstreamSocket.on('connect_error',err=>{upstreamConnected=false;liveLost(String(err?.message||err));console.error('Live socket:',err&&err.message||err);broadcastLiveStatus('reconnecting');scheduleUpstreamReconnect()});upstreamSocket.on('error',err=>{upstreamConnected=false;console.error('Live socket error:',err&&err.message||err);broadcastLiveStatus('reconnecting')});}catch(_){upstreamConnected=false;broadcastLiveStatus('reconnecting');scheduleUpstreamReconnect()}}
 
 async function start(){
   if(process.env.NODE_ENV==='production'){const databasePath=path.resolve(DB_FILE),codePath=path.resolve(__dirname);if(databasePath===codePath||databasePath.startsWith(codePath+path.sep))throw Error('Production database must be outside the repository/deployment directory. Set DB_FILE to persistent storage.');if(!fs.existsSync(databasePath)&&process.env.ALLOW_DATABASE_CREATE!=='true')throw Error('Production database missing. Refusing to create an empty replacement.');}
@@ -997,16 +1023,18 @@ async function start(){
   require('./settlement-catalog').mount(app,centerAuth,(sel,m)=>evaluateSelection(sel,m.stats||=buildStats(m.timeline,m.score),{finished:true,score:m.score},m.timeline));
   require('./settlement-check')({all,verdict:selectionVerdict}).mount(app,centerAuth);
   matchLinks=require('./match-links')({all,get,run,tx});
-  const stuckTickets=require('./stuck-tickets')({all,run,tx,verdict:selectionVerdict,offer:matchOffer}),scanStuck=()=>stuckTickets.scan().catch(e=>console.error('Stuck tickets:',e.message));
-  matchResults=require('./match-results')({all,get,run,tx,now});
+  const stuckTickets=require('./stuck-tickets')({all,run,tx,verdict:selectionVerdict,offer:matchOffer}),scanStuck=()=>stuckTickets.scan().then(()=>sweepAlerts()).catch(e=>console.error('Stuck tickets:',e.message));
+  matchResults=require('./match-results')({all,get,run,tx,now,evaluate:evaluateTyped,needs:selectionNeeds});
+  const sweepAlerts=require('./alert-sweep')({get,alerts:platformAlerts,waiting:matchResults.waiting,known:sel=>marketFamily(sel)!=='unknown'});
   matchDiary=require('./match-diary')({all,get,run,tx,now,waiting:matchResults.waiting,timeline:fetchTimeline});
   settlementGuard=require('./settlement-guard')({all,get,run,verdict:selectionVerdict,report:reportAnomaly,resolve:key=>platformAlerts?.resolve(key)});
   if(process.env.DISABLE_UPSTREAM!=='true')setInterval(()=>settlementGuard.recheck().catch(e=>console.error('Settlement recheck:',e.message)),10*60000).unref();
   // A result reaches every ticket of the match, so an operator limited to some partners cannot give one.
   const resultAuth=(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')&&(req.user.role==='center'||!access.delegatedPartners(req.user.id).length)?next():jsonError(res,403,'Permission denied.'));
-  app.get('/api/operator/match-results',resultAuth,(req,res)=>res.json({matches:matchResults.waiting()}));
+  app.get('/api/operator/match-results',resultAuth,(req,res)=>res.json({matches:matchResults.list()}));
   app.get('/api/operator/match-results/diary',resultAuth,async(req,res)=>{try{res.json({matches:await matchDiary.candidates(req.query.gameId,String(req.query.q||'').slice(0,80))});}catch(e){jsonError(res,e.status||400,e.message);}});
   app.post('/api/operator/match-results/diary',resultAuth,async(req,res)=>{try{const done=await matchDiary.link(req.user,req.body);res.json(done);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match diary:',e.message));}catch(e){jsonError(res,e.status||400,e.message);}});
+  app.post('/api/operator/match-results/preview',resultAuth,(req,res)=>{try{res.json(matchResults.preview(req.body));}catch(e){jsonError(res,e.status||400,e.message);}});
   app.post('/api/operator/match-results',resultAuth,(req,res)=>{try{const done=matchResults.save(req.user,req.body);res.json(done);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match result:',e.message));}catch(e){jsonError(res,e.status||400,e.message);}});
   setTimeout(scanStuck,15000).unref();setInterval(scanStuck,60000).unref();
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));

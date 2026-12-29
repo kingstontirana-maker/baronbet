@@ -14,13 +14,18 @@ test('alerts persist, group repeated issues, acknowledge and reopen continuing i
  assert.equal(alerts.snapshot().alerts[0].occurrences,1);
  const id=alerts.snapshot().alerts[0].id;alerts.acknowledge(id,1);
  assert.equal(alerts.snapshot().unread,0);
- deps.run('UPDATE platform_alerts SET updated_at=?',[new Date(Date.now()-61000).toISOString()]);
+ const ago=ms=>{const t=new Date(Date.now()-ms).toISOString();deps.run('UPDATE platform_alerts SET updated_at=?,acknowledged_at=CASE WHEN acknowledged_at IS NULL THEN NULL ELSE ? END',[t,t]);};
+ ago(23*3600000);alerts.report('market:6663','unknown_market','Market i panjohur',{betId:9});
+ assert.equal(alerts.snapshot().unread,0,'a problem marked as seen stays quiet for a day');
+ ago(25*3600000);
  alerts.report('market:6663','unknown_market','Market i panjohur',{betId:9});
  assert.equal(alerts.snapshot().unread,1);assert.equal(alerts.snapshot().alerts[0].occurrences,2);
  assert.equal(require('./platform-alerts')(deps).snapshot().unread,1);
  alerts.resolve('market:6663');
  assert.equal(alerts.snapshot().unread,0);
  assert(JSON.parse(alerts.snapshot().alerts[0].details).resolvedAt);
+ ago(61000);alerts.report('market:6663','unknown_market','Market i panjohur',{betId:9});
+ assert.equal(alerts.snapshot().unread,1,'a solved problem that comes back is new at once');
 });
 test('all alert endpoints use center authentication and stream pushes a new incident immediately',async()=>{
  const {alerts}=await fixture(),routes=[];const auth=()=>{};let valid=true;

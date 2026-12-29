@@ -196,7 +196,7 @@ function timed(market){
   if((m=k.match(/^rf-(\d+)min$/))){const at=+m[1];
     return {period:F,needs:'goals',make:f=>s=>{const w=sideOf(s.selection);return w&&sameEitherWay(f.goals.filter(g=>minuteOf(g)<=at),g=>minuteOf(g)===at,l=>w===winner({home:l.filter(g=>g.team==='home').length,away:l.filter(g=>g.team==='away').length}));}};}
   if((m=k.match(/^l\/p(g|k) (\d+)-(\d+)$/))){const from=+m[2],to=+m[3],corners=m[1]==='k';
-    return {period:F,needs:corners?C:'goals',make:f=>s=>{const o=overUnder({selection:s.selection,special_value:String(s.special_value??'').trim()||'0.5'});return o&&sameEitherWay((corners?f.corners.list:f.goals).filter(e=>minuteOf(e)>=from&&minuteOf(e)<=to),e=>minuteOf(e)===from||minuteOf(e)===to,l=>o.over?compare(l.length-o.line):compare(o.line-l.length));}};}
+    return {period:F,needs:corners?C:'goals',make:f=>s=>{const o=overUnder({selection:s.selection,special_value:String(s.special_value??'').trim()||'0.5'});if((corners?f.corners.list:f.goals).some(e=>!e.minute))return null;return o&&sameEitherWay((corners?f.corners.list:f.goals).filter(e=>minuteOf(e)>=from&&minuteOf(e)<=to),e=>minuteOf(e)===from||minuteOf(e)===to,l=>o.over?compare(l.length-o.line):compare(o.line-l.length));}};}
   if((m=k.match(/^goli i (pare|dyte|trete|katert|peste)(?: i (pritesit|udhetuesit))? (?:shenohet )?perpara min\. ?(\d+):00$/))){const n=NTH[m[1]],team=m[2]&&(m[2]==='pritesit'?'home':'away'),at=+m[3];
     return {period:F,needs:'goals',make:f=>s=>{const g=f.goals.filter(g=>!team||g.team===team)[n-1];return g&&(!g.minute||minuteOf(g)===at)?null:has(yes(s.selection),!!g&&minuteOf(g)<at);}};}
   return null;
@@ -229,6 +229,11 @@ function facts(timeline,score,half){
   if(complete(corners))f.corners={list:corners,ft:count(corners),ht:count(corners,1),sh:count(corners,2)};
   const yellow=list('4'),red=list('3');
   if((yellow.length||red.length)&&(!yellow.length||complete(yellow))&&(!red.length||complete(red))){const at=h=>({yellow:count(yellow,h),red:count(red,h)});f.cards={ft:at(),ht:at(1)};}
+  // Totals typed by a person (match-details.js): counts without an order, so rules that ask which
+  // corner came last find no list and leave the bet open.
+  const typed=timeline.find(e=>e.type_id==='typed');
+  if(typed?.corners)f.corners={list:null,...typed.corners};
+  if(typed?.cards)f.cards=typed.cards;
   return f;
 }
 function outcome(answer,odd){
@@ -249,4 +254,13 @@ function evaluate(sel,{timeline,score,half}){
   let answer;try{answer=r.make(f)(sel);}catch(e){if(e instanceof TypeError)return null;throw e;} // a half that is not known yet
   return outcome(answer,odd);
 }
-module.exports={owns:sel=>!!find(sel),period:sel=>find(sel)?.period||null,evaluate,dataMissing,isLiveHandicap:sel=>!!liveHandicap(sel),facts,norm,key,names:()=>Object.keys(RULES)};
+// The parts of a match a bet depends on beyond the final score; null when the market has no rule here.
+function needs(sel){
+  const r=find(sel);if(!r)return null;
+  const k=key(sel.market),out=[];
+  if(r.live){if(!placedScore(sel))out.push('goals');}else if(r.needs)out.push(r.needs);
+  if(k.startsWith('godet kornen'))out.push('order');
+  if(r.period===H||/pjes|\bpj?[12]\b|45\/90|rp[12]/.test(k))out.push('half');
+  return /^l\/pk /.test(k)?[]:out; // corners by the minute are not typed
+}
+module.exports={needs,owns:sel=>!!find(sel),period:sel=>find(sel)?.period||null,evaluate,dataMissing,isLiveHandicap:sel=>!!liveHandicap(sel),facts,norm,key,names:()=>Object.keys(RULES)};
