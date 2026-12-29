@@ -4,7 +4,7 @@
 // by itself. Money depends on it: both teams, the kind of team and the kick-off must agree and
 // only one live match may fit; otherwise nothing is linked and the ticket waits for a person.
 const {startMs}=require('./stuck-tickets');
-const EARLY=20*60000,LATE=120*60000;
+const EARLY=20*60000,LATE=45*60000;
 const SHORT={utd:'united',man:'manchester',sheff:'sheffield',wolves:'wolverhampton',bodoe:'bodo',st:'saint',ath:'athletic',atl:'atletico',dep:'deportivo',int:'internacional',univ:'universidad',nottm:'nottingham'};
 const FILLER=new Set('fc sc cf cp afc ac as cd ca cs ss ssc us ud sd fk sk nk pfc bk if ff sv vfb vfl tsv fsv rc rcd cr sa club de da do la el al the of and'.split(' '));
 // Words shared by many clubs: they never show on their own that two names are one team.
@@ -13,6 +13,8 @@ const plain=v=>String(v??'').replace(/[øØ]/g,'o').replace(/[ıİ]/g,'i').repla
 function team(name,league=''){
  const text=plain(name).replace(/^psg\b/,'paris saint germain').replace(/^qpr\b/,'queens park rangers').replace(/^athletic club$/,'athletic bilbao'),all=text.split(/[^a-z0-9]+/).filter(Boolean),kind=new Set();
  if(/\(w\)|\bwomen\b|\bfemin/.test(text+' ')||/\(w\)|\bwomen\b|\bfemin|\bfrauen\b/.test(plain(league)))kind.add('women');
+ if(/\b(?:reserves?|youth|juniors?|primavera|junioren)\b/.test(plain(league)))kind.add('second');
+ for(const w of plain(league).split(/[^a-z0-9]+/))if(/^u\d\d$/.test(w))kind.add(w);
  for(const w of all){if(/^u\d\d$/.test(w))kind.add(w);if(/^(ii|b|reserves?|res)$/.test(w))kind.add('second');}
  const words=all.filter(w=>!/^(w|women|u\d\d|ii|b|reserves?|res|\d+)$/.test(w)).map(w=>SHORT[w]||w),own=words.filter(w=>!FILLER.has(w));
  return {kind:[...kind].sort().join(),words:new Set(own.length?own:words)};

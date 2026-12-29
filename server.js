@@ -157,7 +157,7 @@ function rememberEventIdentities(games){
   if(Number(get('SELECT changes() n').n))changed=true;
   if(changed)saveDb();
 }
-let matchLinks=null,matchResults=null,matchDiary=null;
+let matchLinks=null,matchResults=null,matchDiary=null,settlementGuard=null;
 async function feedGames(){
   const [live,pre]=await Promise.allSettled([proxy('/ajax/livegames?market_type=1'),proxy('/ajax/prematchgames24hour')]);
   const out=[]; for(const x of [live,pre]) if(x.status==='fulfilled'&&x.value.status>=200&&x.value.status<300){try{const d=JSON.parse(x.value.text);if(Array.isArray(d))out.push(...d)}catch(_){}}
@@ -783,6 +783,11 @@ function evaluateSelection(sel,stats,game,timeline){
   if(family==='extra_time_winner'||family==='penalty_shootout_winner')return null;
   return null;
 }
+// When the match began: as seen live, or as scheduled when the ticket was placed.
+function matchStart(sel,apiId){
+  const seen=matchDiary&&get('SELECT start FROM live_matches WHERE api_id=? LIMIT 1',[String(apiId)])?.start;let planned=null;try{planned=JSON.parse(sel.placed_info||'null')?.start;}catch(_){}
+  return require('./stuck-tickets').startMs(seen||planned);
+}
 // What the provider's data says about one selection, whatever result it has now.
 async function selectionVerdict(sel){
   const sport=get('SELECT api_id,sport_id FROM event_identities WHERE game_id=?',[String(sel.game_id)]);
@@ -792,6 +797,8 @@ async function selectionVerdict(sel){
   const timeline=await fetchTimeline(apiId),half=confirmedFirstHalf(timeline),finished=finalishTimeline(timeline,null);
   if(!Array.isArray(timeline)||!timeline.length)return {finished:false,reason:'Ndeshja nuk ka të dhëna te furnizuesi'};
   const final=finished?finalScoreOf(timeline,null).score:null,score=isFirstHalfSelection(sel)?half:final;
+  const held=score&&typeof settlementGuard!=='undefined'&&settlementGuard?(String(sport?.sport_id??sel.sport_id??'')!=='1'?'Sporti i ndeshjes nuk dihet':settlementGuard.why(apiId,timeline,isFirstHalfSelection(sel)?'half':'full',matchStart(sel,apiId))):null;
+  if(held)return {finished,score:final,half,outcome:null,reason:held};
   const outcome=score?evaluateSelection(sel,buildStats(timeline,score),null,timeline):null;
   const reason=marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë':marketFamily(sel)==='unknown'?'Market pa rregull':/lojtar/i.test(sel.market)?'Lojtari nuk është te golashënuesit: kontrollo nëse ka luajtur':marketRules.isLiveHandicap(sel)?'Rezultati në momentin e bastit nuk është ruajtur':'Të dhënat nuk e provojnë rezultatin';
   return {finished,score:final,half,outcome,reason};
@@ -840,6 +847,12 @@ async function settleSelectionBatch(){
         if(!halfScore&&!finalishTimeline(timeline,game)){if(!apiId)reportAnomaly('identity:'+sel.id,'missing_timeline_identity','Mungon identiteti i timeline-it',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id});evaluated.push(null);continue;}
         const {timelineScore,score:finalScore}=finalScoreOf(timeline,game),score=halfScore||finalScore;
         if(!score){reportAnomaly('score:'+sel.id,'invalid_final_score','Rezultat final i munguar ose kontradiktor',{betId:Number(row.id),gameId:sel.game_id,feedScore:game?.score,timelineScore});evaluated.push(null);continue;}
+        // Money moves only on data that agrees with itself and has stopped changing (settlement-guard.js).
+        if(typeof settlementGuard!=='undefined'){
+          if(!settlementGuard||String(identity?.sport_id??sel.sport_id??'')!=='1'){evaluated.push(null);continue;}
+          const go=settlementGuard.ready(apiId,timeline,halfScore?'half':'full',matchStart(sel,apiId));
+          if(!go.ok){if(go.reason)reportAnomaly('held:'+sel.id,'settlement_held','Zbardhja u ndal për kontroll',{betId:Number(row.id),selectionId:Number(sel.id),gameId:sel.game_id,reason:go.reason,score});evaluated.push(null);continue;}
+        }
         const stats=buildStats(timeline,score);
         const latest=get('SELECT * FROM bet_selections WHERE id=?',[sel.id]);
         if(latest?.manual_result){evaluated.push(null);continue;}
@@ -986,6 +999,8 @@ async function start(){
   const stuckTickets=require('./stuck-tickets')({all,run,tx,verdict:selectionVerdict,offer:matchOffer}),scanStuck=()=>stuckTickets.scan().catch(e=>console.error('Stuck tickets:',e.message));
   matchResults=require('./match-results')({all,get,run,tx,now});
   matchDiary=require('./match-diary')({all,get,run,tx,now,waiting:matchResults.waiting,timeline:fetchTimeline});
+  settlementGuard=require('./settlement-guard')({all,get,run,verdict:selectionVerdict,report:reportAnomaly,resolve:key=>platformAlerts?.resolve(key)});
+  if(process.env.DISABLE_UPSTREAM!=='true')setInterval(()=>settlementGuard.recheck().catch(e=>console.error('Settlement recheck:',e.message)),10*60000).unref();
   // A result reaches every ticket of the match, so an operator limited to some partners cannot give one.
   const resultAuth=(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')&&(req.user.role==='center'||!access.delegatedPartners(req.user.id).length)?next():jsonError(res,403,'Permission denied.'));
   app.get('/api/operator/match-results',resultAuth,(req,res)=>res.json({matches:matchResults.waiting()}));
