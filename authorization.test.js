@@ -209,7 +209,7 @@ test('direct API: RBAC, hierarchy, limits, ledger, revocation and legacy isolati
     await api('/api/accounts/'+a.partner.id+'/limits',root,'PUT',{max_bet:20});
     await api('/api/operator/tickets/'+bet.betId+'/accept',root,'POST',{});
     await api('/api/operator/tickets/'+bet.betId+'/accept',root,'POST',{},400);
-    assert.equal((await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'won'},409)).code,'RESULT_CONFLICT','not while the match is played');ended=true;const settle=byHand(api);
+    assert.equal((await api('/api/operator/tickets/'+bet.betId+'/settle',root,'POST',{status:'won'},409)).code,'RESULT_REASON','not while the match is played');ended=true;const settle=byHand(api);
     await settle('/api/operator/tickets/'+bet.betId+'/settle',root,'won');
     await settle('/api/operator/tickets/'+bet.betId+'/settle',root,'won');
     assert.equal((await api('/api/me',a.user.token)).user.balance,210,'same status must not pay twice');

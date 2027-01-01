@@ -100,11 +100,11 @@ async function settleByHand(url,body){
     }
   }
 }
-// Against the settlement rules only the Center goes on, and only with a reason for the audit log.
+// The Center can decide against the provider or the rules, with a reason for the audit log.
 function askReason(message){
   return new Promise(done=>{
     const d=document.createElement('dialog');d.className='reason-dialog';
-    d.innerHTML=`<form class="form-stack"><h2>Jashtë rregullave të zbardhjes</h2><p class="form-note">${esc(message)}</p><label>Arsyeja<textarea name="reason" rows="3" minlength="5" maxlength="300" required></textarea></label><p class="form-note">Arsyeja ruhet në Audit Logs bashkë me emrin tuaj.</p><div class="form-actions"><button type="button" class="button" data-back>Kthehu</button><button class="button danger">Vazhdo</button></div></form>`;
+    d.innerHTML=`<form class="form-stack"><h2>Vendim i Qendrës</h2><p class="form-note">${esc(message)}</p><label>Arsyeja<textarea name="reason" rows="3" minlength="5" maxlength="300" required></textarea></label><p class="form-note">Arsyeja ruhet në Audit Logs bashkë me emrin tuaj.</p><div class="form-actions"><button type="button" class="button" data-back>Kthehu</button><button class="button danger">Vazhdo</button></div></form>`;
     let reason='';d.querySelector('[data-back]').onclick=()=>d.close();
     d.querySelector('form').onsubmit=e=>{e.preventDefault();reason=d.querySelector('textarea').value.trim();if(reason.length>=5)d.close();};
     d.onclose=()=>{d.remove();done(reason.length>=5?reason:'');};

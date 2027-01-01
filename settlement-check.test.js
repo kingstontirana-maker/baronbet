@@ -2,10 +2,11 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 test('the settlement check separates right, wrong, open and unproved results without changing anything',async()=>{
  const rows=['won','lost','pending','won','pending','pending'].map((result_status,i)=>({id:i+1,bet_id:i+1,game_id:String(i+1),market:'M',selection:'1',odd:2,result_status,ticket_status:'accepted'}));
  const verdicts={1:{finished:true,outcome:{status:'won'}},2:{finished:true,outcome:{status:'won'},score:{home:1,away:0}},3:{finished:true,outcome:{status:'lost'}},4:{finished:true,reason:'x'},5:{finished:true,reason:'y'},6:{finished:false}};
- let args;const check=require('./settlement-check')({all:(sql,a)=>{assert(/^SELECT/.test(sql));args=a;return rows;},verdict:async s=>verdicts[s.id]});
+ let args,why='';const check=require('./settlement-check')({all:(sql,a)=>{assert(/^SELECT/.test(sql));if(/audit_log/.test(sql))return why?[{details:JSON.stringify({reason:why})}]:[];args=a;return rows;},verdict:async s=>verdicts[s.id]});
  const out=await check.page({days:'500',cursor:'-3'});
  assert.deepEqual(args.slice(0,2),[0,'-90 days']);assert.deepEqual(out.counts,{ok:1,wrong:1,open:2,unproved:1,playing:1});
  assert.deepEqual(out.items.map(i=>[i.selectionId,i.kind,i.expected]),[[5,'open',null],[4,'unproved',null],[3,'open','lost'],[2,'wrong','won']]);assert.equal(out.items[3].score,'1-0');assert.equal(out.next,null);
+ why='furnizuesi gaboi';const own=(await check.page()).items.find(i=>i.selectionId===2);assert.deepEqual([own.kind,own.expected],['unproved',null]);assert.match(own.reason,/Qendra: furnizuesi gaboi/);
 });
 test('a corrected system ticket pays its winning lines',async()=>{
  const SQL=await require('sql.js')(),db=new SQL.Database();

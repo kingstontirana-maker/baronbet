@@ -26,6 +26,11 @@ function doubt(timeline,phase='full'){
 }
 // Everything that can decide a bet; the order of the events does not matter.
 const mark=(timeline,phase)=>JSON.stringify(timeline.filter(e=>phase==='full'||['1','2'].includes(status(e))).map(e=>[e.type_id,e.team,e.value,e.game_status,e.minute].join('|')).sort());
+// The reason the Center wrote when it gave this result against the provider, or ''.
+function decided(all,s){
+ const last=all("SELECT details FROM audit_log WHERE (action IN ('auto_selection_settled','selection_status_changed') AND target_type='bet_selection' AND target_id=?) OR (action='ticket_settled' AND target_type='bet' AND target_id=?) ORDER BY rowid DESC LIMIT 1",[s.id,s.bet_id])[0];
+ try{return String(JSON.parse(last?.details||'null')?.reason||'');}catch(_){return '';}
+}
 module.exports=function({all,get,run,verdict,report,resolve=()=>{},clock=Date.now}){
  run('CREATE TABLE IF NOT EXISTS result_seen(api_id TEXT NOT NULL,phase TEXT NOT NULL,first_at INTEGER NOT NULL,PRIMARY KEY(api_id,phase))');
  const marks=new Map();let checking=false;
@@ -48,7 +53,8 @@ module.exports=function({all,get,run,verdict,report,resolve=()=>{},clock=Date.no
   if(checking)return 0;checking=true;let wrong=0;
   try{
    for(const s of all(`SELECT s.* FROM bet_selections s JOIN bets b ON b.id=s.bet_id WHERE COALESCE(s.manual_result,'')<>'pending' AND s.result_status IN ('won','lost','void','half_won','half_lost') AND b.status IN ('accepted','won','lost','void') AND (s.id IN (SELECT target_id FROM audit_log WHERE action IN ('auto_selection_settled','selection_status_changed') AND target_type='bet_selection' AND datetime(created_at)>=datetime('now','-${RECHECK_HOURS} hours')) OR b.id IN (SELECT target_id FROM audit_log WHERE action='ticket_settled' AND target_type='bet' AND datetime(created_at)>=datetime('now','-${RECHECK_HOURS} hours')))`)){
-    if(s.manual_result==='void')continue; // returned on purpose, with a reason in the audit log
+    // The Center decided against the provider, in writing: that is the result, not a mistake.
+    if(s.manual_result==='void'||decided(all,s))continue;
     let v;try{v=await verdict(s);}catch(_){continue;}
     const key='settled-wrong:'+s.id;
     if(v?.outcome&&v.outcome.status!==s.result_status){wrong++;report(key,'settled_differently','Rezultati i furnizuesit ndryshoi pas zbardhjes',{betId:Number(s.bet_id),selectionId:Number(s.id),gameId:s.game_id,market:s.market,selection:s.selection,given:s.result_status,expected:v.outcome.status,score:v.score});}
@@ -59,4 +65,4 @@ module.exports=function({all,get,run,verdict,report,resolve=()=>{},clock=Date.no
  }
  return {ready,why,recheck};
 };
-Object.assign(module.exports,{doubt,WAIT_MS,SHORTEST_MS});
+Object.assign(module.exports,{doubt,decided,WAIT_MS,SHORTEST_MS});

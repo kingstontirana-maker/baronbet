@@ -1,13 +1,12 @@
 'use strict';
 // A person can settle a ticket by hand, and money moves at once. Before it does, the choice is
-// held against the provider's data: refused when the match is still to be played or the data says
-// otherwise, sent to the match result when one can be typed, and read back with the amount when
-// there is nothing to hold it against. Returning a stake against the rules takes the Center and a
-// written reason.
+// held against the provider's data: refused when the match is still to be played, the data says
+// otherwise or the match result can be typed instead, and read back with the amount when there is
+// nothing to hold it against. The provider can be wrong, so the Center always has the last word:
+// what an operator is refused, the Center does with a written reason.
 const {startMs}=require('./stuck-tickets'),systemBets=require('./system-bets');
 const NAMES={won:'fituese',lost:'e humbur',void:'e kthyer',half_won:'gjysmë fituese',half_lost:'gjysmë e humbur'};
 const refuse=(message,code='RESULT_CONFLICT')=>{throw Object.assign(Error(message),{status:409,code});};
-// Only the Center may step outside the rules (a bet taken after a goal, a wrong price), in writing.
 function exception(why,{role,reason}={}){
  if(role!=='center')refuse(why+' Vetëm Qendra mund ta bëjë këtë, me arsye të shkruar.');
  if(String(reason||'').trim().length<5)refuse(why+' Shkruaj arsyen që të vazhdosh.','RESULT_REASON');
@@ -33,10 +32,10 @@ module.exports=function({all,verdict,offer,typable=()=>false,clock=Date.now}){
    else if(k.status&&k.status!=='void')exception(said(s,k),by);
    return k.open?`Ndeshja ${k.open}: ${name(s)}.`:k.status?k.status==='void'?null:said(s,k):`Pa verifikim nga furnizuesi (${k.reason}): ${name(s)}.`;
   }
-  if(k.open)refuse(`Ndeshja ${k.open}, ndaj zgjedhja nuk mund të zbardhet: ${name(s)}.`);
-  if(k.status&&k.status!==status)refuse(said(s,k)+' Nuk u ndryshua asgjë.');
+  if(k.open){const why=`Ndeshja ${k.open}, ndaj zgjedhja nuk mund të zbardhet: ${name(s)}.`;exception(why,by);return why;}
+  if(k.status&&k.status!==status){exception(said(s,k),by);return said(s,k);}
   // One typed result settles every ticket of the match alike, by the rules of each market.
-  if(!k.status&&typable(s))refuse(`Kjo ndeshje pret rezultatin: shkruaje te Bileta → Problem dhe zgjedhja zbardhet vetë sipas rregullave: ${name(s)}.`);
+  if(!k.status&&typable(s))exception(`Kjo ndeshje pret rezultatin: shkruaje te Bileta → Problem dhe zgjedhja zbardhet vetë sipas rregullave: ${name(s)}.`,by);
   return k.status?null:`Pa verifikim nga furnizuesi (${k.reason}): ${name(s)}.`;
  }
  async function leg(betId,selectionId,status,by){
@@ -44,21 +43,22 @@ module.exports=function({all,verdict,offer,typable=()=>false,clock=Date.now}){
   const s=all('SELECT * FROM bet_selections WHERE id=? AND bet_id=?',[selectionId,betId])[0];if(!s)return [];
   if(status==='pending'){
    if(!NAMES[s.result_status])return [];
-   const k=await look(s);if(k.status===s.result_status)refuse(`Zgjedhja është zbardhur saktë (${NAMES[k.status]}) dhe nuk kthehet në pritje: ${name(s)}.`);
+   const k=await look(s);if(k.status===s.result_status)exception(`Zgjedhja është zbardhur sipas furnizuesit (${NAMES[k.status]}): ${name(s)}.`,by);
    return [`Zgjedhja kthehet në pritje dhe nuk zbardhet më vetë: ${name(s)}.`];
   }
   return [compare(s,await look(s),status,by)].filter(Boolean);
  }
- async function ticket(betId,status){
+ async function ticket(betId,status,by){
   const bet=all('SELECT system_size FROM bets WHERE id=?',[betId])[0],legs=all('SELECT * FROM bet_selections WHERE bet_id=? ORDER BY id',[betId]);if(!bet||!legs.length)return [];
   const known=await Promise.all(legs.map(look));
-  if(status==='won')return legs.map((s,i)=>s.result_status==='void'||bet.system_size&&s.result_status==='lost'&&known[i].status==='lost'?null:compare(s,known[i],NAMES[s.result_status]?s.result_status:'won')).filter(Boolean);
+  if(status==='won')return legs.map((s,i)=>s.result_status==='void'||bet.system_size&&s.result_status==='lost'&&known[i].status==='lost'?null:compare(s,known[i],NAMES[s.result_status]?s.result_status:'won',by)).filter(Boolean);
   if(status!=='lost'||!bet.system_size&&known.some(k=>k.status==='lost'))return [];
-  const open=known.findIndex(k=>k.open);if(open>=0)refuse(`Ndeshja ${known[open].open}, ndaj bileta nuk mund të zbardhet: ${name(legs[open])}.`);
+  const notes=[],against=why=>{exception(why,by);notes.push(why);};
+  const open=known.findIndex(k=>k.open);if(open>=0)against(`Ndeshja ${known[open].open}, ndaj bileta nuk mund të zbardhet: ${name(legs[open])}.`);
   // A system whose proven legs already win a line is not lost, whatever the rest did.
-  if(bet.system_size&&systemBets.settle(legs.map((s,i)=>{const st=known[i].status||'lost',odd=Number(s.odd);return {status:st,factor:st==='won'?odd:st==='void'?1:st==='half_won'?(odd+1)/2:st==='half_lost'?0.5:0};}),Number(bet.system_size),1)?.status!=='lost')refuse('Furnizuesi tregon se sistemi ka të paktën një kombinim fitues. Nuk u ndryshua asgjë.');
-  if(!bet.system_size&&known.every(k=>k.status))refuse('Furnizuesi tregon se asnjë zgjedhje e kësaj bilete nuk ka humbur. Nuk u ndryshua asgjë.');
-  return legs.map((s,i)=>known[i].status?null:compare(s,known[i],'lost')).filter(Boolean);
+  if(bet.system_size&&systemBets.settle(legs.map((s,i)=>{const st=known[i].status||'lost',odd=Number(s.odd);return {status:st,factor:st==='won'?odd:st==='void'?1:st==='half_won'?(odd+1)/2:st==='half_lost'?0.5:0};}),Number(bet.system_size),1)?.status!=='lost')against('Furnizuesi tregon se sistemi ka të paktën një kombinim fitues.');
+  if(!bet.system_size&&known.every(k=>k.status))against('Furnizuesi tregon se asnjë zgjedhje e kësaj bilete nuk ka humbur.');
+  return [...notes,...legs.map((s,i)=>known[i].status||known[i].open?null:compare(s,known[i],'lost',by))].filter(Boolean);
  }
  // Returning the stake of an accepted ticket is free only before its first match begins.
  async function cancel(betId,by){

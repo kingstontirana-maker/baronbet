@@ -2,6 +2,7 @@
 // Compares every result already given to a selection with the provider's final data, and lists
 // the finished matches that are still open. It only reports: a correction is always a person's click.
 const DONE=new Set(['won','lost','void','half_won','half_lost']);
+const {decided}=require('./settlement-guard');
 const PAGE=120,WORKERS=5;
 module.exports=function({all,verdict}){
  async function page({days=7,cursor=0}={}){
@@ -14,7 +15,7 @@ module.exports=function({all,verdict}){
   await Promise.all(Array.from({length:WORKERS},async()=>{
    for(let own;(own=queue.shift());)for(const s of own){
     let v;try{v=await verdict(s);}catch(_){v={finished:false,reason:'Furnizuesi nuk u përgjigj'};}
-    const given=DONE.has(s.result_status),expected=v.outcome?.status||null;
+    const given=DONE.has(s.result_status),own=given&&v.outcome&&v.outcome.status!==s.result_status?decided(all,s):'',expected=own?null:v.outcome?.status||null;if(own)v={...v,reason:'Vendosur nga Qendra: '+own};
     const kind=expected?(!given?'open':expected===s.result_status?'ok':'wrong'):given?'unproved':v.finished?'open':'playing';
     counts[kind]++;if(kind==='ok'||kind==='playing')continue;
     items.push({kind,betId:Number(s.bet_id),selectionId:Number(s.id),username:s.username||'',match:[s.home_team,s.away_team].filter(Boolean).join(' - '),market:String(s.market||'').trim(),selection:String(s.selection||'').trim(),odd:Number(s.odd),placedAt:s.placed_at,ticketStatus:s.ticket_status,current:s.result_status,expected,manual:!!s.manual_result,score:v.score?v.score.home+'-'+v.score.away:null,half:v.half?v.half.home+'-'+v.half.away:null,reason:expected?'':v.reason||''});

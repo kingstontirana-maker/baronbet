@@ -39,5 +39,6 @@ test('a result corrected after payment is reported, never changed by itself',asy
  s.world.timeline=[...drop(3).slice(0,3),e('6','0','0','255','1-0')];assert.equal(await s.guard.recheck(),1);assert.deepEqual(s.reports.at(-1),['settled_differently','lost']);assert.deepEqual(s.status(),['won']);
  // A result given by hand is held against the provider in the same way.
  s.run("DELETE FROM audit_log");s.run("UPDATE bet_selections SET manual_result='won'");assert.equal(await s.guard.recheck(),0);s.run("INSERT INTO audit_log(action,target_type,target_id) VALUES('selection_status_changed','bet_selection',1)");assert.equal(await s.guard.recheck(),1);
+ s.run("INSERT INTO audit_log(action,target_type,target_id,details) VALUES('selection_status_changed','bet_selection',1,'{\"reason\":\"furnizuesi gaboi\"}')");assert.equal(await s.guard.recheck(),0,'a decision of the Center is not a mistake');
  s.run("UPDATE bet_selections SET manual_result='void',result_status='void'");assert.equal(await s.guard.recheck(),0);
 });
