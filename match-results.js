@@ -67,3 +67,4 @@ module.exports=function({all,get,run,tx,now,evaluate=()=>null,needs=()=>[],prova
  }
  return {timeline,waiting,awaits,list,preview,save};
 };
+module.exports.PREFIX=PREFIX;

@@ -532,23 +532,37 @@ function betChips(state,sports={}){
   return chips;
 }
 const MATCH_PARTS={half:'rezultati i pjesës së parë',goals:'golat',corners:'kornet',order:'radha e korneve',cards:'kartonat'};
+// A corrected match: what changes for each ticket and each player, before anything is written.
+function correctionPlan(p){
+  const now=(t)=>`${esc(statusLabels[t.status]||t.status)} ${money(t.payout)}`,leg=i=>`${esc(i.market)} · <b>${esc(i.selection)}</b>`;
+  const part=(title,list,kind,item,open=list.length<=12)=>list.length?`<details class="plan-part ${kind}" ${open?'open':''}><summary>${title} <b>${number(list.length)}</b></summary><ul>${list.map(item).join('')}</ul></details>`:'';
+  const ticket=t=>`<li><a href="#/ticket/${t.betId}" target="_blank">T-${t.betId}</a> ${esc(t.username)}${t.adjustment?` <b class="${t.adjustment>0?'positive':'negative'}">${t.adjustment>0?'+':'−'}${money(Math.abs(t.adjustment))}</b>`:''}<small>${now(t.from)} → ${now(t.to)}</small>${t.items.map(i=>`<small>${leg(i)}: ${esc(resultNames[i.from]||i.from)} → ${esc(resultNames[i.to]||i.to)}</small>`).join('')}</li>`;
+  const line=i=>`<li><a href="#/ticket/${i.betId}" target="_blank">T-${i.betId}</a> ${leg(i)} <small>${esc(resultNames[i.from]||i.from)}${i.to?', sipas këtij rezultati '+esc(resultNames[i.to]||i.to):''}</small></li>`;
+  return `<p class="form-note">Rezultati <strong>${esc(p.score)}</strong>${p.half?' (pjesa e parë '+esc(p.half)+')':''}. ${p.tickets.length?'Kështu ndryshojnë biletat:':'Asnjë biletë nuk ndryshon.'}</p>
+    ${p.tickets.length?`<div class="plan-sums"><span>Paguhen lojtarëve <b class="positive">${money(p.give)}</b></span><span>Hiqen nga lojtarët <b class="negative">${money(p.take)}</b></span></div>`:''}
+    ${part('Kujdes: balanca bëhet negative',p.negative,'lost',n=>`<li>${esc(n.username)} <b class="negative">${money(n.balance)}</b></li>`,true)}
+    ${part('Paguhen',p.tickets.filter(t=>t.adjustment>0),'won',ticket)}${part('U hiqen paratë',p.tickets.filter(t=>t.adjustment<0),'lost',ticket)}${part('Ndryshojnë pa lëvizur para',p.tickets.filter(t=>!t.adjustment),'',ticket)}
+    ${part('Vendosur me dorë, nuk preken',p.hand,'open',line)}${part('Mbeten në pritje',p.open,'open',line,false)}${part('Nuk preken: ky formular nuk i provon',p.kept,'open',line,false)}
+    ${p.same?`<p class="form-note">${number(p.same)} ${p.same===1?'bast është':'baste janë'} tashmë në rregull.</p>`:''}`;
+}
 // Everything about one finished match in one form. First it shows what each open bet would become;
 // only the second press saves, and then the engine settles.
 function matchDialog(m,when,after){
   const d=m.saved||{},H=esc(m.home),A=esc(m.away),need=k=>m.needs?.[k]?`<em>duhet për ${number(m.needs[k])} ${m.needs[k]===1?'bast':'baste'}</em>`:'';
   const line=(label,name,g,part='',max=30,required='')=>`<div class="match-line"><span>${label}${part?need(part):''}</span>${['home','away'].map((s,i)=>`<input name="${name[i]}" type="number" min="0" max="${max}" step="1" inputmode="numeric" value="${g?g[s]:''}" aria-label="${esc(label+': '+m[s])}" ${required}>`).join('')}</div>`;
   const stat=(key,label,first,max,ft,ht,part)=>line(label,[key+'.home',key+'.away'],ft,part,max)+line(first,[key+'.halfHome',key+'.halfAway'],ht,'',max);
-  showDialog(m.saved?'Të dhënat e ndeshjes':'Rezultati i ndeshjes',`<p class="form-note match-name"><strong>${H} – ${A}</strong><br>${esc([m.league,when(m)].filter(Boolean).join(' · '))} · ${number(m.tickets)} ${m.tickets===1?'biletë':'bileta'}</p>
-    ${m.saved?'':`<div class="match-pick"><h3>Nga ditari i ndeshjeve live</h3><input type="search" id="diarySearch" placeholder="Kërko skuadrën" aria-label="Kërko skuadrën në ditar"><div id="diaryList" aria-live="polite"></div></div><h3 class="match-or">Ose shkruaji vetë</h3>`}
+  showDialog(m.fix?'Korrigjo rezultatin':m.saved?'Të dhënat e ndeshjes':'Rezultati i ndeshjes',`<p class="form-note match-name"><strong>${H} – ${A}</strong><br>${esc([m.league,when(m)].filter(Boolean).join(' · '))} · ${number(m.tickets)} ${m.tickets===1?'biletë':'bileta'}</p>
+    ${m.fix?`<div class="info-note">${m.playing?'<strong>Kujdes: ndeshja po luhet ende.</strong> ':''}${m.source==='provider'?'Këto janë të dhënat e furnizuesit. Ndrysho vetëm atë që është gabim.':m.source==='typed'?'Këto të dhëna i ka shkruar një person. Ndrysho vetëm atë që është gabim.':'Furnizuesi nuk ka të dhëna për këtë ndeshje. Shkruaj atë që di.'}</div>`:m.saved?'':`<div class="match-pick"><h3>Nga ditari i ndeshjeve live</h3><input type="search" id="diarySearch" placeholder="Kërko skuadrën" aria-label="Kërko skuadrën në ditar"><div id="diaryList" aria-live="polite"></div></div><h3 class="match-or">Ose shkruaji vetë</h3>`}
     <form id="matchResult" class="match-form" autocomplete="off"><div id="matchFields">
       <div class="match-line match-head"><span></span><b>${H}</b><b>${A}</b></div>
       ${line('Rezultati final (90 minuta)',['home','away'],d.ft,'',30,'required')}${line('Rezultati i pjesës së parë (45 minuta)',['halfHome','halfAway'],d.ht,'half')}
       <section id="matchGoals"><h3>Golat sipas radhës${need('goals')}</h3><div id="goalRows"></div></section>
       <h3>Kornet</h3>${stat('corners','Korne gjithsej','Korne në pjesën e parë',60,d.corners?.ft,d.corners?.ht,'corners')}
-      ${m.needs?.order?`<label class="match-order"><span>Radha e korneve${need('order')}</span><input name="corners.order" inputmode="numeric" placeholder="p.sh. 1 2 2 1" value="${esc((d.order||[]).join(' '))}"><small>1 = ${H}, 2 = ${A}, nga i pari te i fundit</small></label>`:''}
+      ${m.fix||m.needs?.order?`<label class="match-order"><span>Radha e korneve${need('order')}</span><input name="corners.order" inputmode="numeric" placeholder="p.sh. 1 2 2 1" value="${esc((d.order||[]).join(' '))}"><small>1 = ${H}, 2 = ${A}, nga i pari te i fundit</small></label>`:''}
       <h3>Kartonat${need('cards')}</h3>${stat('yellow','Të verdhë gjithsej','Të verdhë në pjesën e parë',30,d.cards?.ft.yellow,d.cards?.ht?.yellow)}${stat('red','Të kuq gjithsej','Të kuq në pjesën e parë',12,d.cards?.ft.red,d.cards?.ht?.red)}
-      <p class="form-note">Lëre bosh atë që nuk e di: basti përkatës mbetet i hapur dhe mund ta plotësosh më vonë. Shkruaj 0 vetëm kur je i sigurt se nuk pati.</p></div>
+      <p class="form-note">${m.fix?'Lëre bosh atë që nuk e di: bastet përkatëse nuk preken.':'Lëre bosh atë që nuk e di: basti përkatës mbetet i hapur dhe mund ta plotësosh më vonë.'} Shkruaj 0 vetëm kur je i sigurt se nuk pati.</p></div>
       <div id="matchPlan" aria-live="polite"></div>
+      ${m.fix?'<div id="matchWhy" hidden><label class="match-check" id="matchHand"><input type="checkbox" name="byHand"> Ndrysho edhe bastet e vendosura me dorë</label><label class="match-order"><span>Arsyeja e korrigjimit</span><input name="reason" maxlength="300" placeholder="p.sh. Furnizuesi dërgoi rezultat të gabuar"></label></div>':''}
       <div class="dialog-actions"><button type="button" class="button" id="matchBack" hidden>Ndrysho të dhënat</button><button class="button primary" id="matchSave">Shiko si zbardhen</button></div>
       <datalist id="matchPlayers">${(m.players||[]).map(p=>`<option value="${esc(p)}">`).join('')}</datalist></form>`,'ZBARDHJA');
   $('dialog').classList.add('match-dialog');
@@ -561,7 +575,8 @@ function matchDialog(m,when,after){
     $('goalRows').innerHTML=Array.from({length:n},(_,i)=>{const g=goals[i]||={team:'',minute:'',player:''},team=g.team||only;
       return `<div class="goal-row"><span>${i+1}</span><select data-goal="team" aria-label="Skuadra e golit ${i+1}"><option value="">Skuadra</option><option value="1" ${team==='1'?'selected':''}>${H}</option><option value="2" ${team==='2'?'selected':''}>${A}</option></select><input data-goal="minute" placeholder="Minuta" maxlength="5" value="${esc(g.minute)}" aria-label="Minuta e golit ${i+1}"><input data-goal="player" list="matchPlayers" placeholder="Shënuesi" maxlength="60" value="${esc(g.player)}" aria-label="Shënuesi i golit ${i+1}"></div>`;}).join('');
   };
-  const back=()=>{ready=null;$('matchFields').hidden=false;$('matchPlan').innerHTML='';$('matchBack').hidden=true;$('matchSave').textContent='Shiko si zbardhen';$('dialogMessage').hidden=true;};
+  const look=m.fix?'Shiko çfarë ndryshon':'Shiko si zbardhen';$('matchSave').textContent=look;
+  const back=()=>{ready=null;$('matchFields').hidden=false;$('matchPlan').innerHTML='';$('matchBack').hidden=true;$('matchSave').textContent=look;$('dialogMessage').hidden=true;if(m.fix){$('matchWhy').hidden=true;form.elements.byHand.checked=false;}};
   form.oninput=e=>{const row=e.target.closest('.goal-row');if(row)goals[[...row.parentNode.children].indexOf(row)][e.target.dataset.goal]=e.target.value;else if(['home','away'].includes(e.target.name))drawGoals();};
   $('matchBack').onclick=back;drawGoals();
   const read=()=>{
@@ -573,7 +588,23 @@ function matchDialog(m,when,after){
   };
   const NAMES={won:'Fituese',half_won:'Gjysmë fituese',void:'Të kthyera',half_lost:'Gjysmë të humbura',lost:'Të humbura'};
   const done=(text,more)=>{$('dialog').close();notice(m.home+' – '+m.away+' '+text+': të dhënat u ruajtën. '+more);after();};
+  const correct=async()=>{
+    if(ready){
+      const reason=field('reason');if(reason.length<5){form.elements.reason.focus();throw Error('Shkruaj arsyen e korrigjimit.');}
+      let r;try{r=await api('/api/center/match-corrections','POST',{...ready.body,reason,key:ready.key});}catch(e){if(/ndryshuan ndërkohë/.test(e.message))await showPlan(ready.body);throw e;}
+      $('dialog').close();notice(`${m.home} – ${m.away} ${r.score}: u korrigjuan ${number(r.tickets)} bileta. Paguar ${money(r.give)}, hequr ${money(r.take)}.`);after();return;
+    }
+    await showPlan(read());
+  };
+  const showPlan=async body=>{
+    const plan=await api('/api/center/match-corrections/preview','POST',body);if(!form.isConnected)return;
+    $('matchPlan').innerHTML=correctionPlan(plan);ready={body,key:plan.key};
+    $('matchFields').hidden=true;$('matchBack').hidden=false;$('matchWhy').hidden=false;$('matchHand').hidden=!plan.hand.length&&!body.byHand;$('dialogMessage').hidden=true;
+    $('matchSave').textContent='Konfirmo '+plan.score;$('dialogBody').scrollTop=0;
+  };
+  if(m.fix)form.elements.byHand.onchange=e=>{const box=e.target;box.disabled=true;showPlan({...ready.body,byHand:box.checked}).catch(error=>{box.checked=!box.checked;$('dialogMessage').textContent=error.message;$('dialogMessage').hidden=false;}).finally(()=>{box.disabled=false;});};
   bindForm('matchResult',async()=>{
+    if(m.fix)return correct();
     if(ready){await api('/api/operator/match-results','POST',ready.body);done(ready.score,'Biletat po zbardhen.');return;}
     const body=read(),plan=await api('/api/operator/match-results/preview','POST',body),open=plan.bets.filter(b=>!b.status);if(!form.isConnected)return;
     const item=b=>`<li><a href="#/ticket/${b.betId}" target="_blank">T-${b.betId}</a> ${esc(b.market)} · <b>${esc(b.selection)}</b>${b.status?'':` <small>${b.missing.length?'mungon: '+esc(b.missing.map(k=>MATCH_PARTS[k]).join(', ')):'vendoset me dorë'}</small>`}</li>`;
@@ -581,7 +612,7 @@ function matchDialog(m,when,after){
     $('matchPlan').innerHTML=`<p class="form-note">Rezultati <strong>${esc(plan.score)}</strong>${plan.half?' (pjesa e parë '+esc(plan.half)+')':''}. Kështu zbardhen bastet e kësaj ndeshjeje:</p>`+Object.entries(NAMES).map(([k,title])=>part(title,plan.bets.filter(b=>b.status===k),k)).join('')+part('Mbeten të hapura',open,'open')+(plan.conflicts.length?`<details class="plan-part lost" open><summary>Kujdes: janë zbardhur ndryshe më parë <b>${number(plan.conflicts.length)}</b></summary><ul>${plan.conflicts.map(b=>`<li><a href="#/ticket/${b.betId}" target="_blank">T-${b.betId}</a> ${esc(b.market)} · <b>${esc(b.selection)}</b> <small>është ${esc(statusLabels[b.given]||b.given)}, sipas këtij rezultati ${esc(statusLabels[b.status]||b.status)}</small></li>`).join('')}</ul></details><p class="form-note">Këto nuk ndryshohen vetë. Kontrollo rezultatin edhe një herë para se ta konfirmosh.</p>`:'');
     ready={body,score:plan.score};$('matchFields').hidden=true;$('matchBack').hidden=false;$('dialogMessage').hidden=true;$('matchSave').textContent='Konfirmo '+plan.score+' dhe zbardh';$('matchPlan').scrollIntoView({block:'nearest'});
   });
-  if(m.saved)return;
+  if(m.fix||m.saved)return;
   // The live match these tickets were for, with the provider's own result.
   let asked=0,timer;const url='/api/operator/match-results/diary',diary=async()=>{const box=$('diaryList'),mine=++asked;let found;
     try{({matches:found}=await api(url+'?gameId='+encodeURIComponent(m.gameId)+'&q='+encodeURIComponent($('diarySearch').value.trim())));}catch(error){if(mine===asked&&box.isConnected)box.innerHTML=`<p class="form-note">${esc(error.message)}</p>`;return;}
@@ -708,7 +739,7 @@ async function betsPage(ctx,query){
 async function ticketPage(ctx,id){const {bet:b}=await ctx.get('/api/admin/bets/'+id);if(!ctx.valid())return;heading('Bileta '+(b.ticket_code||'T-'+b.id),'Detajet dhe veprimet për këtë biletë.','MENAXHIMI I BILETAVE',link('Të gjitha biletat','bets','','ticket'));
   const operate=['center','operator'].includes(me.role),pending=b.status==='pending',accepted=b.status==='accepted',correctable=me.role==='center'&&['won','lost'].includes(b.status);
   const selections=b.selections||[];
-  ctx.commit(panel('Përmbledhja e biletës','Vendosur më '+date(b.created_at),`<div class="panel-body">${badge(b.status)}${operate?'<button type="button" class="od-rti" id="ticketRti" aria-pressed="false">RTI</button><div class="od-rti-box" id="ticketRtiBox" hidden></div>':''}<div class="ticket-meta">${[['Lojtari',b.username||'#'+b.user_id],['Shuma',money(b.stake)],['Koeficienti',Number(b.total_odds).toFixed(2)],['Fitimi i mundshëm',money(b.potential_win)],['Pagesa reale',money(b.payout)]].map(([label,value])=>`<span>${label}<strong>${esc(value)}</strong></span>`).join('')}</div></div>`)+panel('Përzgjedhjet',selections.length+' përzgjedhje në biletë',`<div class="panel-body">${selections.map(s=>`<div class="selection-row"><div><h3>${esc(s.home_team||s.home)} – ${esc(s.away_team||s.away)}</h3><p>${esc(s.market)} · ${esc(s.selection)}</p><p>${esc(s.league||'')} · Fillestar: ${Number(s.original_odd||s.odd).toFixed(2)}</p></div><div class="odd">${Number(s.odd).toFixed(2)}${selectionStatusButtons(b,s)}</div></div>`).join('')||empty()}</div>`)+(operate&&(pending||accepted||correctable)?panel('Veprimet e biletës','Çdo veprim regjistrohet në audit.',`<div class="panel-body"><div class="ticket-actions">${pending&&can('bets.accept')?button('Prano biletën','accept-ticket','success','check'):''}${!correctable&&can('bets.cancel')?button(pending?'Refuzo biletën':'Anulo dhe rimburso','cancel-ticket','danger'):''}${(accepted||correctable)&&can('bets.settle')?button('Shëno si fituese','won-ticket','success')+button('Shëno si humbëse','lost-ticket','danger'):''}${pending&&can('bets.offer_odds')?button('Propozo koeficientë','offer-ticket','','chart'):''}</div></div>`):'')+(b.offer?panel('Oferta aktuale','Oferta e fundit e dërguar lojtarit.',`<div class="panel-body"><p class="form-note">Status: ${esc(b.offer.status)} · Koeficienti total: ${Number(b.offer.total_odds).toFixed(2)} · Fitimi i mundshëm: ${money(b.offer.potential_win)}</p></div>`):''));
+  ctx.commit(panel('Përmbledhja e biletës','Vendosur më '+date(b.created_at),`<div class="panel-body">${badge(b.status)}${operate?'<button type="button" class="od-rti" id="ticketRti" aria-pressed="false">RTI</button><div class="od-rti-box" id="ticketRtiBox" hidden></div>':''}<div class="ticket-meta">${[['Lojtari',b.username||'#'+b.user_id],['Shuma',money(b.stake)],['Koeficienti',Number(b.total_odds).toFixed(2)],['Fitimi i mundshëm',money(b.potential_win)],['Pagesa reale',money(b.payout)]].map(([label,value])=>`<span>${label}<strong>${esc(value)}</strong></span>`).join('')}</div></div>`)+panel('Përzgjedhjet',selections.length+' përzgjedhje në biletë',`<div class="panel-body">${selections.map(s=>`<div class="selection-row"><div><h3>${esc(s.home_team||s.home)} – ${esc(s.away_team||s.away)}</h3><p>${esc(s.market)} · ${esc(s.selection)}</p><p>${esc(s.league||'')} · Fillestar: ${Number(s.original_odd||s.odd).toFixed(2)}</p></div><div class="odd">${Number(s.odd).toFixed(2)}${selectionStatusButtons(b,s)}${me.role==='center'&&['accepted','won','lost','void'].includes(b.status)&&String(s.sport_id||s.sportId||'1')==='1'&&(s.game_id||s.gameId)?`<a class="text-link" href="#/settlement-check?view=match&open=${esc(s.game_id||s.gameId)}">Korrigjo ndeshjen</a>`:''}</div></div>`).join('')||empty()}</div>`)+(operate&&(pending||accepted||correctable)?panel('Veprimet e biletës','Çdo veprim regjistrohet në audit.',`<div class="panel-body"><div class="ticket-actions">${pending&&can('bets.accept')?button('Prano biletën','accept-ticket','success','check'):''}${!correctable&&can('bets.cancel')?button(pending?'Refuzo biletën':'Anulo dhe rimburso','cancel-ticket','danger'):''}${(accepted||correctable)&&can('bets.settle')?button('Shëno si fituese','won-ticket','success')+button('Shëno si humbëse','lost-ticket','danger'):''}${pending&&can('bets.offer_odds')?button('Propozo koeficientë','offer-ticket','','chart'):''}</div></div>`):'')+(b.offer?panel('Oferta aktuale','Oferta e fundit e dërguar lojtarit.',`<div class="panel-body"><p class="form-note">Status: ${esc(b.offer.status)} · Koeficienti total: ${Number(b.offer.total_odds).toFixed(2)} · Fitimi i mundshëm: ${money(b.offer.potential_win)}</p></div>`):''));
   for(const action of ['accept','cancel','won','lost'])document.querySelector(`[data-action="${action}-ticket"]`)?.addEventListener('click',()=>{
     showDialog(({accept:'Prano biletën',cancel:'Anulo biletën',won:'Konfirmo biletën fituese',lost:'Konfirmo biletën humbëse'})[action],`<p class="form-note">${esc(b.ticket_code||'T-'+b.id)} · ${money(b.stake)} · ${esc(b.username)}. ${['won','lost'].includes(action)?'Ndryshimi në balancën e lojtarit: '+money((action==='won'?Number(b.potential_win):0)-Number(b.payout||0))+'.':''}</p><form id="confirmTicket"><div class="form-actions"><button class="button primary">Konfirmo</button><button type="button" class="button" data-close-dialog>Kthehu</button></div></form>`,'VEPRIM MBI BILETËN');
     bindForm('confirmTicket',async()=>{await (action==='accept'?acceptTicket(id):['won','lost'].includes(action)?settleByHand('/api/operator/tickets/'+id+'/settle',{status:action}):settleByHand('/api/operator/tickets/'+id+'/'+action,{}));$('dialog').close();await renderRoute();notice('Bileta u përditësua.');});
@@ -751,7 +782,7 @@ async function eventRiskDialog(eventId,eventName,selectedScope=null,kind='events
   $('removeEventLimit').onclick=async()=>{const btn=$('removeEventLimit');btn.disabled=true;try{await api(url+'/'+$('eventRiskScope').value,'DELETE');await eventRiskDialog(eventId,eventName,null,kind);notice('Limiti u hoq.');}catch(e){$('dialogMessage').textContent=e.message;$('dialogMessage').hidden=false;btn.disabled=false;}};
 }
 const resultNames={won:'Fituese',lost:'Humbëse',void:'Rimbursim',half_won:'Gjysmë fituese',half_lost:'Gjysmë humbëse',pending:'Në pritje',cancelled:'Anuluar'};
-const settlementTabs=active=>tabs([['check','Kontrolli','settlement-check'],['rules','Rregullat e tregjeve','settlement-check?view=rules']],active);
+const settlementTabs=active=>tabs([['check','Kontrolli','settlement-check'],['match','Korrigjo ndeshje','settlement-check?view=match'],['rules','Rregullat e tregjeve','settlement-check?view=rules']],active);
 const resultBadge=(s,label)=>`<span class="badge ${s==='won'||s==='half_won'?'won':s==='lost'||s==='half_lost'?'lost':'pending'}">${esc(label||resultNames[s]||s)}</span>`;
 // How the engine settles each market. The example results come from the engine itself.
 async function settlementRulesPage(ctx){
@@ -788,8 +819,28 @@ async function settlementRulesPage(ctx){
   listEl.addEventListener('click',e=>{const b=eyeOf(e);if(b)open(b);});
   $('ruleSearch').oninput=draw;$('ruleGroup').onchange=draw;$('ruleWhere').onchange=draw;draw();
 }
+// The provider sent a wrong result: find the match, put it right once for all its tickets.
+async function matchCorrectionPage(ctx,query){
+  ctx.commit(settlementTabs('match')+panel('Korrigjo rezultatin e një ndeshjeje','Kur furnizuesi gabon: shkruaj rezultatin e saktë një herë dhe rillogariten të gjitha biletat e ndeshjes.',`<div class="match-find"><input id="fixSearch" type="search" autocomplete="off" placeholder="Kërko skuadrën ose biletën, p.sh. T-551" aria-label="Kërko ndeshjen"></div><div id="fixList" class="match-results" aria-live="polite"></div>`));
+  const when=m=>m.start?m.start.slice(8,10)+'.'+m.start.slice(5,7)+'.'+m.start.slice(0,4)+' '+m.start.slice(11,16):'bileta e parë më '+date(m.placed);
+  let seq=0,typing;
+  const load=async()=>{
+    const mine=++seq,box=$('fixList');box.classList.add('is-loading');
+    try{
+      const {matches}=await ctx.get('/api/center/match-corrections?q='+encodeURIComponent($('fixSearch').value.trim()));if(!ctx.valid()||mine!==seq)return;
+      box.innerHTML=matches.map(m=>`<div class="match-result"><div><strong>${esc(m.home)} – ${esc(m.away)}</strong><small>${esc([m.league,when(m)].filter(Boolean).join(' · '))} · ${number(m.tickets)} ${m.tickets===1?'biletë':'bileta'}</small></div><span>${m.score?`<b>${esc(m.score)}</b>${m.source==='typed'?' me dorë':''}`:'pa rezultat'}</span><button type="button" class="button small" data-correct="${esc(m.gameId)}">Korrigjo</button></div>`).join('')||empty('Asnjë ndeshje nuk u gjet','Kërko me emrin e skuadrës ose me numrin e biletës.');
+      box.querySelectorAll('[data-correct]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await open(b.dataset.correct);}catch(e){notice(e.message,true);}finally{b.disabled=false;}});
+    }catch(e){if(ctx.valid()&&mine===seq&&e.name!=='AbortError')notice(e.message,true);}
+    finally{if(ctx.valid()&&mine===seq)box.classList.remove('is-loading');}
+  };
+  const open=async id=>{const m=await ctx.get('/api/center/match-corrections/'+encodeURIComponent(id));if(ctx.valid())matchDialog({...m,fix:true},m=>m.start?when(m):'',()=>{if(ctx.valid())void load();});};
+  $('fixSearch').oninput=()=>{clearTimeout(typing);typing=setTimeout(load,350);};
+  const wanted=query.get('open');if(wanted){history.replaceState(history.state,'','#/settlement-check?view=match');open(wanted).catch(e=>notice(e.message,true));}
+  await load();
+}
 async function settlementCheckPage(ctx,query){
   if(query.get('view')==='rules')return settlementRulesPage(ctx);
+  if(query.get('view')==='match')return matchCorrectionPage(ctx,query);
   const days=[1,7,30,90].includes(Number(query.get('days')))?Number(query.get('days')):7;
   const items=[],counts={ok:0,wrong:0,open:0,unproved:0,playing:0};let checked=0,cursor=0;
   const names=[['wrong','Gabim'],['open','Pa zbardhur'],['unproved','Nuk verifikohen'],['ok','Në rregull'],['playing','Ndeshje pa mbaruar']];let tab='wrong';

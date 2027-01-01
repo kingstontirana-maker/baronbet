@@ -1039,6 +1039,13 @@ async function start(){
   app.post('/api/operator/match-results/diary',resultAuth,async(req,res)=>{try{const done=await matchDiary.link(req.user,req.body);res.json(done);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match diary:',e.message));}catch(e){jsonError(res,e.status||400,e.message);}});
   app.post('/api/operator/match-results/preview',resultAuth,(req,res)=>{try{res.json(matchResults.preview(req.body));}catch(e){jsonError(res,e.status||400,e.message);}});
   app.post('/api/operator/match-results',resultAuth,(req,res)=>{try{const done=matchResults.save(req.user,req.body);res.json(done);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match result:',e.message));}catch(e){jsonError(res,e.status||400,e.message);}});
+  // A wrong result of the provider, put right for the whole match: only the Center.
+  const matchCorrections=require('./match-corrections')({all,get,run,tx,now,money,evaluate:evaluateTyped,timeline:fetchTimeline,offer:matchOffer});
+  const correction=fn=>async(req,res)=>{try{res.set('Cache-Control','no-store');res.json(await fn(req));}catch(e){if(!e.status)console.error('Match correction:',e.message);jsonError(res,e.status||500,e.status?e.message:'Korrigjimi dështoi. Nuk u ndryshua asgjë.');}};
+  app.get('/api/center/match-corrections',centerAuth,correction(async req=>({matches:await matchCorrections.search(req.query.q)})));
+  app.get('/api/center/match-corrections/:gameId',centerAuth,correction(req=>matchCorrections.open(req.params.gameId)));
+  app.post('/api/center/match-corrections/preview',centerAuth,correction(async req=>matchCorrections.preview(req.body)));
+  app.post('/api/center/match-corrections',centerAuth,correction(async req=>{const done=await matchCorrections.save(req.user,req.body);settleAcceptedBets().then(scanStuck).catch(e=>console.error('Match correction:',e.message));return done;}));
   setTimeout(scanStuck,15000).unref();setInterval(scanStuck,60000).unref();
   selectionStatus.mount(app,(req,res,next)=>auth(req,res,()=>['center','operator'].includes(req.user.role)&&hasPermission(req.user,'bets.settle')?next():jsonError(res,403,'Permission denied.')));
   const ticketAcceptance=require('./ticket-acceptance').createAcceptance({run,get,all,tx,now,money});

@@ -1,5 +1,17 @@
 'use strict';
 const systemBets=require('./system-bets'),{confirm}=require('./manual-check');
+// Status and payout of a ticket from the results of its selections.
+function outcomeOf(bet,selections,money){
+ const done=s=>['won','lost','void','half_won','half_lost'].includes(s.result_status);
+ const factor=s=>s.result_status==='won'?Number(s.odd):s.result_status==='void'?1:s.result_status==='half_won'?(Number(s.odd)+1)/2:s.result_status==='half_lost'?0.5:0;
+ if(bet.system_size){
+  // A system pays its winning lines; one lost leg does not lose the ticket.
+  const out=systemBets.settle(selections.map(s=>done(s)?{status:s.result_status,factor:factor(s)}:null),Number(bet.system_size),Number(bet.stake));
+  return {status:out?out.status:'accepted',payout:out?out.payout:0};
+ }
+ const complete=selections.every(done),status=selections.some(s=>s.result_status==='lost')?'lost':complete?(selections.every(s=>s.result_status==='void')?'void':'won'):'accepted';
+ return {status,payout:complete&&status!=='lost'?money(Number(bet.stake)*money(selections.reduce((n,s)=>n*factor(s),1))):0};
+}
 module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
  if(!all('PRAGMA table_info(bet_selections)').some(c=>c.name==='manual_result'))run('ALTER TABLE bet_selections ADD COLUMN manual_result TEXT');
  function update(betId,selectionId,status,actor,notes=[],confirmed=null,reason=''){
@@ -14,16 +26,7 @@ module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
    if(bet.status==='pending')confirm({notes,confirmed,payout,adjustment});
    if(bet.status!=='pending'){
     const selections=all('SELECT odd,result_status FROM bet_selections WHERE bet_id=?',[betId]);
-    const factor=s=>s.result_status==='won'?Number(s.odd):s.result_status==='void'?1:s.result_status==='half_won'?(Number(s.odd)+1)/2:s.result_status==='half_lost'?0.5:0;
-    const complete=selections.every(s=>['won','lost','void','half_won','half_lost'].includes(s.result_status));
-    if(bet.system_size){
-     // A system pays its winning lines; one lost leg does not lose the ticket.
-     const out=systemBets.settle(selections.map(s=>['won','lost','void','half_won','half_lost'].includes(s.result_status)?{status:s.result_status,factor:factor(s)}:null),Number(bet.system_size),Number(bet.stake));
-     ticketStatus=out?out.status:'accepted';payout=out?out.payout:0;
-    }else{
-     ticketStatus=selections.some(s=>s.result_status==='lost')?'lost':complete?(selections.every(s=>s.result_status==='void')?'void':'won'):'accepted';
-     payout=complete&&ticketStatus!=='lost'?money(Number(bet.stake)*money(selections.reduce((n,s)=>n*factor(s),1))):0;
-    }
+    ({status:ticketStatus,payout}=outcomeOf(bet,selections,money));
     adjustment=money(payout-Number(bet.payout||0));
     confirm({notes,confirmed,payout,adjustment});
     if(adjustment){
@@ -41,3 +44,4 @@ module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
  function mount(app,guard){app.post('/api/operator/tickets/:id/selections/:selectionId/status',guard,async(req,res)=>{try{const id=Number(req.params.id),leg=Number(req.params.selectionId),reason=String(req.body.reason||'').trim().slice(0,300),notes=await check(id,leg,req.body.status,{role:req.user.role,reason});res.json({ok:true,...update(id,leg,req.body.status,req.user,notes,req.body.confirm,reason)});}catch(e){res.status(e.status||400).json({error:e.message,code:e.code,payout:e.payout});}});}
  return {update,mount};
 };
+module.exports.outcomeOf=outcomeOf;

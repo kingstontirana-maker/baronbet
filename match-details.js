@@ -71,6 +71,22 @@ function timeline({ft,ht,goals,corners,order,cards}){
  out.push(row('End of the match','6','0',0,'255',score(ft)));
  return out;
 }
+// The other way round: what the provider sent, as the form shows it. Parts that do not agree with
+// themselves are left out, for the person to fill in.
+function read(rows){
+ if(!Array.isArray(rows)||!rows.length)return null;
+ const of=(id,t,h)=>rows.filter(e=>String(e.type_id)===id&&['1','2'].includes(String(e.team))&&(!t||String(e.team)===t)&&(!h||String(e.game_status)==='1')),two=v=>{const m=String(v??'').match(/^(\d+)-(\d+)$/);return m?{home:+m[1],away:+m[2]}:null;};
+ const end=rows.filter(e=>String(e.type_id)==='6').pop(),ft=two(end?.minute);if(!ft)return null;
+ const when=e=>{const n=Math.max(1,parseInt(e.minute,10)||0),first=String(e.game_status)==='1';return !/^\d/.test(String(e.minute??''))?'':first?n>45?'45+'+(n-45):String(n):n>90?'90+'+(n-90):String(Math.max(46,n));};
+ const g=(x,part)=>({home:x.home,away:x.away,...(part?{halfHome:part.home,halfAway:part.away}:{})});
+ const count=(id,h)=>({home:of(id,'1',h).length,away:of(id,'2',h).length}),body={home:ft.home,away:ft.away},ht=two(rows.find(e=>String(e.type_id)==='5'&&String(e.game_status)==='2')?.minute);
+ const parts=[ht&&{halfHome:ht.home,halfAway:ht.away},
+  {goals:of('1').sort((a,b)=>a.value-b.value).map(e=>({team:String(e.team),minute:when(e),player:rows.find(s=>String(s.type_id)==='40'&&String(s.value)===String(e.value)&&String(s.team)===String(e.team))?.minute||''}))},
+  of('2').length&&{corners:{...g(count('2'),count('2',1)),order:of('2').sort((a,b)=>a.value-b.value).map(e=>String(e.team)).join(' ')}},
+  (of('3').length||of('4').length)&&{yellow:g(count('4'),count('4',1)),red:g(count('3'),count('3',1))}];
+ let out=build(body);for(const part of parts)if(part)try{out=build(Object.assign(body,part));}catch(_){for(const k of Object.keys(part))delete body[k];}
+ return out;
+}
 // Which parts the match still lacks.
 const missing=d=>['half','goals','corners','order','cards'].filter(k=>!d[k==='half'?'ht':k]);
-module.exports={build,timeline,missing};
+module.exports={build,timeline,read,missing};
