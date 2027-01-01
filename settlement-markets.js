@@ -263,4 +263,4 @@ function needs(sel){
   if(r.period===H||/pjes|\bpj?[12]\b|45\/90|rp[12]/.test(k))out.push('half');
   return /^l\/pk /.test(k)?[]:out; // corners by the minute are not typed
 }
-module.exports={needs,owns:sel=>!!find(sel),period:sel=>find(sel)?.period||null,evaluate,dataMissing,isLiveHandicap:sel=>!!liveHandicap(sel),facts,norm,key,names:()=>Object.keys(RULES)};
+module.exports={needs,owns:sel=>!!find(sel),period:sel=>find(sel)?.period||null,evaluate,dataMissing,isLiveHandicap:sel=>!!liveHandicap(sel),scoreAtBet:placedScore,facts,norm,key,names:()=>Object.keys(RULES)};

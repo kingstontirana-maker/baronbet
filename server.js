@@ -1045,6 +1045,12 @@ async function start(){
   const matchCompare=require('./match-compare'),sportsDbKey=String(process.env.SPORTSDB_KEY||'').trim();
   const compareSources=[matchCompare.openLiga(),...(sportsDbKey?[matchCompare.sportsDb(require('./match-sources')({all,key:sportsDbKey}))]:[])];
   const matchChecks=matchCompare({all,run,corrections:matchCorrections,sources:compareSources,report:platformAlerts.report,resolve:platformAlerts.resolve});
+  // Every match that has begun and has open tickets: is it connected to its result?
+  const notByItself=sel=>!typedCanSettle(sel)?(String(sel.sport_id??'1')!=='1'&&sel.sport_id?'Sport pa zbardhje automatike':marketRules.dataMissing(sel.market)?'Furnizuesi nuk e dërgon këtë statistikë':'Market pa rregull zbardhjeje'):marketRules.isLiveHandicap(sel)&&!marketRules.scoreAtBet(sel)?'Rezultati në momentin e bastit nuk është ruajtur':/lojtar/i.test(sel.market||'')?'Zbardhet vetë vetëm nëse lojtari shënon':null;
+  const settlementLinks=require('./settlement-links')({all,numbers:matchCorrections.numbers,timeline:fetchTimeline,finished:rows=>finalishTimeline(rows,null),auto:notByItself,alerts:platformAlerts});
+  const lookAtLinks=()=>settlementLinks.run().catch(e=>console.error('Settlement links:',e.message));
+  setTimeout(lookAtLinks,5000).unref();setInterval(lookAtLinks,20000).unref();
+  app.get('/api/operator/settlement-links',resultAuth,(req,res)=>{res.set('Cache-Control','no-store');res.json(settlementLinks.state());});
   const compareMatches=()=>matchChecks.run().catch(e=>console.error('Match comparison:',e.message));
   if(process.env.DISABLE_UPSTREAM!=='true'){setTimeout(compareMatches,60000).unref();setInterval(compareMatches,5*60000).unref();}
   const correction=fn=>async(req,res)=>{try{res.set('Cache-Control','no-store');res.json(await fn(req));}catch(e){if(!e.status)console.error('Match correction:',e.message);jsonError(res,e.status||500,e.status?e.message:'Korrigjimi dështoi. Nuk u ndryshua asgjë.');}};

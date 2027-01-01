@@ -156,3 +156,8 @@ dialog.reason-dialog{width:min(480px,calc(100vw - 24px));padding:22px}
 /* Correcting a whole match */
 .match-find{padding:16px 20px 4px}.match-find input{width:100%;max-width:460px}.match-check{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px}.match-check input{width:auto}
 #matchWhy{display:grid;gap:12px}.plan-sums{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:13px}.plan-sums b{margin-left:4px;font-size:15px}.plan-part li small{display:block;margin-top:2px;color:#5b6b66}
+
+/* Is every live match connected to its result? */
+.link-wait{padding:16px 20px;margin:0}.link-sums{display:flex;flex-wrap:wrap;gap:8px 24px;padding:14px 20px;border-bottom:1px solid var(--line);font-size:13px}.link-sums b{margin-left:4px;font-size:15px}
+.link-list{max-height:420px;overflow:auto;padding:0 20px}.link-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}.link-row:last-child{border:0}.link-row>div{flex:1;min-width:0}.link-row small{display:block;margin-top:3px;color:#5b6b66;font-size:12px}.link-row .badge{white-space:nowrap}.link-row summary{margin-top:4px;font-size:12px;cursor:pointer}
+.link-dot{flex:none;width:10px;height:10px;margin-top:4px;border-radius:50%;background:#d9a441}.link-dot.on,.link-dot.ended{background:#168a5b}.link-dot.off{background:#c0392b}
