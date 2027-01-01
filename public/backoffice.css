@@ -148,3 +148,7 @@ dialog.match-dialog{width:min(640px,calc(100vw - 24px))}
 @media(max-width:760px){.match-line{grid-template-columns:minmax(0,1fr) 64px 64px;gap:8px}.match-form em{display:table;margin:4px 0 0}.goal-row{grid-template-columns:16px minmax(0,1fr) 78px}.goal-row [data-goal=player]{grid-column:2/-1}}
 @media(max-width:760px){.match-result{flex-wrap:wrap;gap:8px 12px}.match-result>div{flex:1 0 100%}.match-result>span{flex:1}}
 .match-pick{display:grid;gap:12px}.match-pick h3,.match-or{margin:0;font-size:14px}.match-or{margin:18px 0 12px;padding-top:18px;border-top:1px solid var(--line)}.match-pick input{width:100%}.match-pick .form-note{margin:0}
+
+/* Reason for stepping outside the settlement rules */
+dialog.reason-dialog{width:min(480px,calc(100vw - 24px));padding:22px}
+.reason-dialog h2{margin:0;font-size:18px}.reason-dialog textarea{width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);font:inherit;resize:vertical}

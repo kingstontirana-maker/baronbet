@@ -37,4 +37,7 @@ test('a contradiction or an impossibly early end waits for a person, with the re
 test('a result corrected after payment is reported, never changed by itself',async()=>{
  const s=await site();s.on();s.bet(1,'Rezultat Final','X');await s.settle();s.world.time+=WAIT_MS;await s.settle();assert.deepEqual(s.status(),['won']);assert.equal(await s.guard.recheck(),0);
  s.world.timeline=[...drop(3).slice(0,3),e('6','0','0','255','1-0')];assert.equal(await s.guard.recheck(),1);assert.deepEqual(s.reports.at(-1),['settled_differently','lost']);assert.deepEqual(s.status(),['won']);
+ // A result given by hand is held against the provider in the same way.
+ s.run("DELETE FROM audit_log");s.run("UPDATE bet_selections SET manual_result='won'");assert.equal(await s.guard.recheck(),0);s.run("INSERT INTO audit_log(action,target_type,target_id) VALUES('selection_status_changed','bet_selection',1)");assert.equal(await s.guard.recheck(),1);
+ s.run("UPDATE bet_selections SET manual_result='void',result_status='void'");assert.equal(await s.guard.recheck(),0);
 });

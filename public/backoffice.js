@@ -90,8 +90,26 @@ async function api(url,method='GET',body,key,signal){
 }
 // Settling by hand: without provider data the server asks for a confirmation with the amount.
 async function settleByHand(url,body){
-  try{return await api(url,'POST',body);}
-  catch(e){if(e.code!=='RESULT_CONFIRM')throw e;if(!confirm(e.message))throw Error('Nuk u ndryshua asgjë.');return api(url,'POST',{...body,confirm:e.data.payout});}
+  for(let sent=body;;){
+    try{return await api(url,'POST',sent);}
+    catch(e){
+      if(e.code==='RESULT_CONFIRM'&&sent.confirm===undefined&&confirm(e.message))sent={...sent,confirm:e.data.payout};
+      else if(e.code==='RESULT_REASON'&&!sent.reason){const reason=await askReason(e.message);if(!reason)throw Error('Nuk u ndryshua asgjë.');sent={...sent,reason};}
+      else if(e.code==='RESULT_CONFIRM'&&sent.confirm===undefined)throw Error('Nuk u ndryshua asgjë.');
+      else throw e;
+    }
+  }
+}
+// Against the settlement rules only the Center goes on, and only with a reason for the audit log.
+function askReason(message){
+  return new Promise(done=>{
+    const d=document.createElement('dialog');d.className='reason-dialog';
+    d.innerHTML=`<form class="form-stack"><h2>Jashtë rregullave të zbardhjes</h2><p class="form-note">${esc(message)}</p><label>Arsyeja<textarea name="reason" rows="3" minlength="5" maxlength="300" required></textarea></label><p class="form-note">Arsyeja ruhet në Audit Logs bashkë me emrin tuaj.</p><div class="form-actions"><button type="button" class="button" data-back>Kthehu</button><button class="button danger">Vazhdo</button></div></form>`;
+    let reason='';d.querySelector('[data-back]').onclick=()=>d.close();
+    d.querySelector('form').onsubmit=e=>{e.preventDefault();reason=d.querySelector('textarea').value.trim();if(reason.length>=5)d.close();};
+    d.onclose=()=>{d.remove();done(reason.length>=5?reason:'');};
+    document.body.append(d);d.showModal();
+  });
 }
 // A ticket is always accepted at the odds the player took.
 const acceptTicket=id=>api('/api/operator/tickets/'+id+'/accept','POST',{});
@@ -668,7 +686,7 @@ async function betsPage(ctx,query){
     const card=btn.closest('.queue-ticket');card.querySelectorAll('button').forEach(b=>b.disabled=true);
     try{
       if(action==='offer'){const {bet}=await api('/api/admin/bets/'+id);if(!ctx.valid())return;if(bet.status!=='pending')throw Error('Kjo biletë është shqyrtuar tashmë. Rifreskoni radhën.');await offerDialog(bet,async()=>{});}
-      else {await (action==='accept'?acceptTicket(id):api('/api/operator/tickets/'+id+'/'+action,'POST',{}));if(!ctx.valid())return;bets=bets.filter(b=>b.id!==id);void load(Math.max(PAGE,bets.length));notice('Bileta T-'+id+(action==='accept'?' u pranua.':' u refuzua.'));}
+      else {await (action==='accept'?acceptTicket(id):settleByHand('/api/operator/tickets/'+id+'/'+action,{}));if(!ctx.valid())return;bets=bets.filter(b=>b.id!==id);void load(Math.max(PAGE,bets.length));notice('Bileta T-'+id+(action==='accept'?' u pranua.':' u refuzua.'));}
     }catch(error){if(ctx.valid())notice(error.message,true);}finally{busy.delete(id);if(card.isConnected)card.querySelectorAll('button').forEach(b=>b.disabled=false);}
   };
   if(queue){
@@ -693,7 +711,7 @@ async function ticketPage(ctx,id){const {bet:b}=await ctx.get('/api/admin/bets/'
   ctx.commit(panel('Përmbledhja e biletës','Vendosur më '+date(b.created_at),`<div class="panel-body">${badge(b.status)}${operate?'<button type="button" class="od-rti" id="ticketRti" aria-pressed="false">RTI</button><div class="od-rti-box" id="ticketRtiBox" hidden></div>':''}<div class="ticket-meta">${[['Lojtari',b.username||'#'+b.user_id],['Shuma',money(b.stake)],['Koeficienti',Number(b.total_odds).toFixed(2)],['Fitimi i mundshëm',money(b.potential_win)],['Pagesa reale',money(b.payout)]].map(([label,value])=>`<span>${label}<strong>${esc(value)}</strong></span>`).join('')}</div></div>`)+panel('Përzgjedhjet',selections.length+' përzgjedhje në biletë',`<div class="panel-body">${selections.map(s=>`<div class="selection-row"><div><h3>${esc(s.home_team||s.home)} – ${esc(s.away_team||s.away)}</h3><p>${esc(s.market)} · ${esc(s.selection)}</p><p>${esc(s.league||'')} · Fillestar: ${Number(s.original_odd||s.odd).toFixed(2)}</p></div><div class="odd">${Number(s.odd).toFixed(2)}${selectionStatusButtons(b,s)}</div></div>`).join('')||empty()}</div>`)+(operate&&(pending||accepted||correctable)?panel('Veprimet e biletës','Çdo veprim regjistrohet në audit.',`<div class="panel-body"><div class="ticket-actions">${pending&&can('bets.accept')?button('Prano biletën','accept-ticket','success','check'):''}${!correctable&&can('bets.cancel')?button(pending?'Refuzo biletën':'Anulo dhe rimburso','cancel-ticket','danger'):''}${(accepted||correctable)&&can('bets.settle')?button('Shëno si fituese','won-ticket','success')+button('Shëno si humbëse','lost-ticket','danger'):''}${pending&&can('bets.offer_odds')?button('Propozo koeficientë','offer-ticket','','chart'):''}</div></div>`):'')+(b.offer?panel('Oferta aktuale','Oferta e fundit e dërguar lojtarit.',`<div class="panel-body"><p class="form-note">Status: ${esc(b.offer.status)} · Koeficienti total: ${Number(b.offer.total_odds).toFixed(2)} · Fitimi i mundshëm: ${money(b.offer.potential_win)}</p></div>`):''));
   for(const action of ['accept','cancel','won','lost'])document.querySelector(`[data-action="${action}-ticket"]`)?.addEventListener('click',()=>{
     showDialog(({accept:'Prano biletën',cancel:'Anulo biletën',won:'Konfirmo biletën fituese',lost:'Konfirmo biletën humbëse'})[action],`<p class="form-note">${esc(b.ticket_code||'T-'+b.id)} · ${money(b.stake)} · ${esc(b.username)}. ${['won','lost'].includes(action)?'Ndryshimi në balancën e lojtarit: '+money((action==='won'?Number(b.potential_win):0)-Number(b.payout||0))+'.':''}</p><form id="confirmTicket"><div class="form-actions"><button class="button primary">Konfirmo</button><button type="button" class="button" data-close-dialog>Kthehu</button></div></form>`,'VEPRIM MBI BILETËN');
-    bindForm('confirmTicket',async()=>{await (action==='accept'?acceptTicket(id):['won','lost'].includes(action)?settleByHand('/api/operator/tickets/'+id+'/settle',{status:action}):api('/api/operator/tickets/'+id+'/'+action,'POST',{}));$('dialog').close();await renderRoute();notice('Bileta u përditësua.');});
+    bindForm('confirmTicket',async()=>{await (action==='accept'?acceptTicket(id):['won','lost'].includes(action)?settleByHand('/api/operator/tickets/'+id+'/settle',{status:action}):settleByHand('/api/operator/tickets/'+id+'/'+action,{}));$('dialog').close();await renderRoute();notice('Bileta u përditësua.');});
   });
   if(operate){
     const btn=$('ticketRti'),box=$('ticketRtiBox');let markets=false,data=null,timer;

@@ -236,7 +236,7 @@ test('direct API: RBAC, hierarchy, limits, ledger, revocation and legacy isolati
     const replay=await api('/api/bets',a.user.token,'POST',body,200,'auto-replay-0001');assert.equal(replay.betId,result.betId);
     const after=(await api('/api/me',a.user.token)).user;assert.equal(Number(after.balance),Number(before.balance)-1);assert.equal(Number(after.reservedBalance),Number(before.reservedBalance));
     await api('/api/operator/tickets/'+result.betId+'/accept',root,'POST',{},400);
-    await api('/api/operator/tickets/'+result.betId+'/cancel',root,'POST',{});
+    await api('/api/operator/tickets/'+result.betId+'/cancel',root,'POST',{reason:'Anulim prove'});
     const manual=await api('/api/bets',a.user.token,'POST',{...body,stake:2});assert.equal(manual.status,'pending');
     await api('/api/operator/tickets/'+manual.betId+'/cancel',root,'POST',{});
     await api(url,root,'PUT',{rules:initial.rules,version:saved.version});

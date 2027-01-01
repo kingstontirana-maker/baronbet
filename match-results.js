@@ -4,7 +4,7 @@
 // what was not typed stays open and can be added later.
 const {LEG}=require('./stuck-tickets'),details=require('./match-details');
 const PREFIX='manual-',CLOSED=['won','lost','void','half_won','half_lost'];
-module.exports=function({all,get,run,tx,now,evaluate=()=>null,needs=()=>[]}){
+module.exports=function({all,get,run,tx,now,evaluate=()=>null,needs=()=>[],provable=()=>true}){
  run('CREATE TABLE IF NOT EXISTS match_results(game_id TEXT PRIMARY KEY,home INTEGER NOT NULL,away INTEGER NOT NULL,half_home INTEGER,half_away INTEGER,entered_by INTEGER,entered_at TEXT NOT NULL)');
  if(!all('PRAGMA table_info(match_results)').some(c=>c.name==='details'))run('ALTER TABLE match_results ADD COLUMN details TEXT');
  const known=r=>{try{const d=JSON.parse(r.details||'null');if(d)return d;}catch(_){}return {ft:{home:Number(r.home),away:Number(r.away)},ht:r.half_home==null?null:{home:Number(r.half_home),away:Number(r.half_away)},goals:null,corners:null,order:null,cards:null};};
@@ -36,6 +36,12 @@ module.exports=function({all,get,run,tx,now,evaluate=()=>null,needs=()=>[]}){
   if(!m)throw Object.assign(Error('Kjo ndeshje nuk pret më rezultat. Rifresko faqen.'),{status:409});
   return m;
  }
+ // Whether typing (more of) the match would settle this bet, so that nobody has to guess it.
+ function awaits(s){
+  const id=String(s.game_id);if(!provable(s))return false;
+  if(waiting('s.game_id=?',[id]).length)return true;
+  const own=needs(s);return partial('s.game_id=?',[id]).some(m=>m.missing.some(n=>own.includes(n)));
+ }
  // What the typed data would do to each open bet. Nothing is written.
  function plan(id,d){
   const rows=details.timeline(d),gaps=details.missing(d);
@@ -59,5 +65,5 @@ module.exports=function({all,get,run,tx,now,evaluate=()=>null,needs=()=>[]}){
    return {ok:true,tickets:m.tickets};
   });
  }
- return {timeline,waiting,list,preview,save};
+ return {timeline,waiting,awaits,list,preview,save};
 };

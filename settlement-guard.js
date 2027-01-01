@@ -47,7 +47,8 @@ module.exports=function({all,get,run,verdict,report,resolve=()=>{},clock=Date.no
  async function recheck(){
   if(checking)return 0;checking=true;let wrong=0;
   try{
-   for(const s of all(`SELECT s.* FROM bet_selections s JOIN bets b ON b.id=s.bet_id WHERE COALESCE(s.manual_result,'')='' AND s.result_status IN ('won','lost','void','half_won','half_lost') AND b.status IN ('accepted','won','lost','void') AND s.id IN (SELECT target_id FROM audit_log WHERE action='auto_selection_settled' AND target_type='bet_selection' AND datetime(created_at)>=datetime('now','-${RECHECK_HOURS} hours'))`)){
+   for(const s of all(`SELECT s.* FROM bet_selections s JOIN bets b ON b.id=s.bet_id WHERE COALESCE(s.manual_result,'')<>'pending' AND s.result_status IN ('won','lost','void','half_won','half_lost') AND b.status IN ('accepted','won','lost','void') AND (s.id IN (SELECT target_id FROM audit_log WHERE action IN ('auto_selection_settled','selection_status_changed') AND target_type='bet_selection' AND datetime(created_at)>=datetime('now','-${RECHECK_HOURS} hours')) OR b.id IN (SELECT target_id FROM audit_log WHERE action='ticket_settled' AND target_type='bet' AND datetime(created_at)>=datetime('now','-${RECHECK_HOURS} hours')))`)){
+    if(s.manual_result==='void')continue; // returned on purpose, with a reason in the audit log
     let v;try{v=await verdict(s);}catch(_){continue;}
     const key='settled-wrong:'+s.id;
     if(v?.outcome&&v.outcome.status!==s.result_status){wrong++;report(key,'settled_differently','Rezultati i furnizuesit ndryshoi pas zbardhjes',{betId:Number(s.bet_id),selectionId:Number(s.id),gameId:s.game_id,market:s.market,selection:s.selection,given:s.result_status,expected:v.outcome.status,score:v.score});}

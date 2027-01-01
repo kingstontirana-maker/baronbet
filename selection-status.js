@@ -2,7 +2,7 @@
 const systemBets=require('./system-bets'),{confirm}=require('./manual-check');
 module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
  if(!all('PRAGMA table_info(bet_selections)').some(c=>c.name==='manual_result'))run('ALTER TABLE bet_selections ADD COLUMN manual_result TEXT');
- function update(betId,selectionId,status,actor,notes=[],confirmed=null){
+ function update(betId,selectionId,status,actor,notes=[],confirmed=null,reason=''){
   if(!['won','pending','lost','void','half_won','half_lost'].includes(status))throw Error('Status i pavlefshëm.');
   return tx(()=>{
    const bet=get('SELECT * FROM bets WHERE id=?',[betId]);
@@ -11,6 +11,7 @@ module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
    if(!selection)throw Error('Përzgjedhja nuk u gjet në këtë biletë.');
    run('UPDATE bet_selections SET result_status=?,manual_result=? WHERE id=? AND bet_id=?',[status,status,selectionId,betId]);
    let ticketStatus=bet.status,payout=Number(bet.payout||0),adjustment=0;
+   if(bet.status==='pending')confirm({notes,confirmed,payout,adjustment});
    if(bet.status!=='pending'){
     const selections=all('SELECT odd,result_status FROM bet_selections WHERE bet_id=?',[betId]);
     const factor=s=>s.result_status==='won'?Number(s.odd):s.result_status==='void'?1:s.result_status==='half_won'?(Number(s.odd)+1)/2:s.result_status==='half_lost'?0.5:0;
@@ -33,10 +34,10 @@ module.exports=function({all,get,run,tx,now,money,check=async()=>[]}){
     }
     run('UPDATE bets SET status=?,payout=?,settled_at=? WHERE id=?',[ticketStatus,payout,ticketStatus==='accepted'?null:now(),betId]);
    }
-   run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[actor.id,'selection_status_changed','bet_selection',selectionId,JSON.stringify({betId,previous:selection.result_status,status,previousTicketStatus:bet.status,ticketStatus,payout,adjustment})]);
+   run('INSERT INTO audit_log(actor_id,action,target_type,target_id,details) VALUES(?,?,?,?,?)',[actor.id,'selection_status_changed','bet_selection',selectionId,JSON.stringify({betId,previous:selection.result_status,status,previousTicketStatus:bet.status,ticketStatus,payout,adjustment,...(reason?{reason}:{}),...(notes.length?{notes}:{})})]);
    return {status,ticketStatus,payout,adjustment};
   });
  }
- function mount(app,guard){app.post('/api/operator/tickets/:id/selections/:selectionId/status',guard,async(req,res)=>{try{const id=Number(req.params.id),leg=Number(req.params.selectionId),notes=await check(id,leg,req.body.status);res.json({ok:true,...update(id,leg,req.body.status,req.user,notes,req.body.confirm)});}catch(e){res.status(e.status||400).json({error:e.message,code:e.code,payout:e.payout});}});}
+ function mount(app,guard){app.post('/api/operator/tickets/:id/selections/:selectionId/status',guard,async(req,res)=>{try{const id=Number(req.params.id),leg=Number(req.params.selectionId),reason=String(req.body.reason||'').trim().slice(0,300),notes=await check(id,leg,req.body.status,{role:req.user.role,reason});res.json({ok:true,...update(id,leg,req.body.status,req.user,notes,req.body.confirm,reason)});}catch(e){res.status(e.status||400).json({error:e.message,code:e.code,payout:e.payout});}});}
  return {update,mount};
 };
